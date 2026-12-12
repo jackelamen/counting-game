@@ -779,105 +779,118 @@ function drawHat(c, id, t, sq) {
       break;
   }
 }
+// Union outline: stroke every part thick, then fill them, so overlapping parts read as one smooth shape
+function union(c, fill, build, lw = 5) {
+  c.beginPath(); build();
+  c.lineWidth = lw * 2; c.strokeStyle = OUT; c.lineJoin = 'round'; c.stroke();
+  c.fillStyle = fill; c.fill();
+}
+function spike(c, x, y, rot, s, col) {
+  c.save(); c.translate(x, y); c.rotate(rot);
+  shape(c, col, () => { c.moveTo(-s * 0.8, s * 0.5); c.quadraticCurveTo(-s * 0.5, -s * 0.7, 0, -s * 1.1); c.quadraticCurveTo(s * 0.5, -s * 0.7, s * 0.8, s * 0.5); c.closePath(); }, 4);
+  c.restore();
+}
 // o: face (-1..1), walk, moving, mood, look {x,y}, sq, lean, hat, scarf (0..1), helmet, wave
 function drawDash(c, x, y, s, o = {}) {
   const t = T, walk = o.walk || 0, mv = o.moving ? 1 : 0, f = o.face == null ? 1 : o.face, sq = o.sq || 0, mood = o.mood || 'idle';
   c.save(); c.translate(x, y); c.rotate(o.lean || 0);
   c.scale(s * f * (1 + sq * 0.2), s * (1 - sq * 0.2));
   c.lineJoin = 'round'; c.lineCap = 'round';
+  const LG = '#7be38a', MG = '#45c463', DG = '#2f9d4d', SP = '#ffc53d', CR = '#fff3cf';
   const bob = mv ? -Math.abs(Math.sin(walk)) * 4 : Math.sin(t * 2.6) * 1.2;
-  const lf = Math.sin(walk) * 7 * mv;
-  const G1 = '#62d96f', G2 = '#2fa64c';
-  const bodyG = c.createLinearGradient(0, -58 + bob, 0, -4 + bob); bodyG.addColorStop(0, G1); bodyG.addColorStop(1, G2);
-  const legG = '#3bb556';
-  const tw = Math.sin(t * 4 + walk) * 5 + (mood === 'happy' ? Math.sin(t * 18) * 6 : 0);
+  const sw = Math.sin(walk) * mv;
+  const nA = { x: sw * 8, y: -Math.max(0, Math.sin(walk)) * 7 * mv };
+  const nB = { x: -sw * 8, y: -Math.max(0, -Math.sin(walk)) * 7 * mv };
+  const hb = bob + (mood === 'happy' ? Math.sin(t * 12) * 1.2 : 0) + (mood === 'oops' ? Math.sin(t * 30) * 0.8 : 0);
+  const tw = Math.sin(t * 3 + walk) * 4 + (mood === 'happy' ? Math.sin(t * 16) * 5 : 0);
+  const HX = 12, HY = -80 + hb;
   // tail
-  shape(c, bodyG, () => { c.moveTo(-14, -44 + bob); c.quadraticCurveTo(-46, -40 + bob, -62, -16 + tw + bob); c.quadraticCurveTo(-40, -18 + bob, -12, -16 + bob); c.closePath(); });
-  plate(c, -36, -39 + bob + tw * 0.3, -1.0, 7);
-  plate(c, -50, -30 + bob + tw * 0.6, -1.3, 5.5);
-  // back leg
-  rr(c, -18 - lf * 0.5, -20, 15, 20, 7, '#33a24f'); ell(c, -10 - lf * 0.5, -3, 11, 5.5, '#33a24f');
+  const tg = c.createLinearGradient(-60, 0, -10, 0); tg.addColorStop(0, MG); tg.addColorStop(1, LG);
+  spike(c, -34, -36 + bob + tw * 0.3, -1.05, 6, SP);
+  spike(c, -48, -28 + bob + tw * 0.6, -1.25, 4.5, SP);
+  shape(c, tg, () => { c.moveTo(-10, -44 + bob); c.quadraticCurveTo(-40, -42 + bob, -62, -18 + tw + bob); c.quadraticCurveTo(-60, -12 + tw + bob, -54, -14 + tw * 0.8 + bob); c.quadraticCurveTo(-34, -18 + bob, -8, -16 + bob); c.closePath(); });
+  // head spikes (behind the head)
+  for (const [a, sz] of [[198, 8], [222, 10], [247, 11], [272, 9]]) {
+    const r = a * Math.PI / 180;
+    spike(c, HX + Math.cos(r) * 29, HY + Math.sin(r) * 25, r + Math.PI / 2, sz, SP);
+  }
   // backpack
-  rr(c, -36, -56 + bob, 20, 30, 7, '#c0793e');
-  rr(c, -38, -58 + bob, 22, 12, 6, '#a5622d', 4);
-  ell(c, -27, -47 + bob, 3, 3, '#ffd23f');
-  plate(c, -20, -50 + bob, -0.7, 9);
+  rr(c, -34, -56 + bob, 20, 28, 8, '#c98545', 4.5);
+  rr(c, -36, -58 + bob, 22, 11, 5, '#a8652f', 4);
+  ell(c, -25, -47 + bob, 2.6, 2.6, '#ffd23f');
+  // far leg and far arm
+  rr(c, -8 + nB.x, -18 + nB.y, 14, 18, 7, DG, 4.5);
+  ellS(c, -2 + nB.x, -3 + nB.y, 11, 5.5, DG, 4.5);
   // body
-  shape(c, bodyG, () => c.ellipse(0, -30 + bob, 26, 24, 0, 0, TAU));
-  ell(c, 9, -25 + bob, 15, 17, '#fff2c2');
-  c.strokeStyle = 'rgba(214,180,110,0.55)'; c.lineWidth = 2;
-  for (const yy of [-30, -22, -14]) { c.beginPath(); c.moveTo(1, yy + bob); c.quadraticCurveTo(9, yy + 3 + bob, 18, yy + bob); c.stroke(); }
-  // backpack strap
-  c.strokeStyle = OUT; c.lineWidth = 6; c.beginPath(); c.moveTo(-12, -52 + bob); c.quadraticCurveTo(2, -40 + bob, 6, -22 + bob); c.stroke();
-  c.strokeStyle = '#a5622d'; c.lineWidth = 3; c.stroke();
-  // front leg + toes
-  rr(c, 2 + lf * 0.5, -20, 15, 20, 7, legG); ell(c, 12 + lf * 0.5, -3, 11, 5.5, legG);
-  for (const tx of [16, 20]) ell(c, tx + lf * 0.5, -2, 2, 1.6, '#fff');
-  // head
-  const hb = bob + (mood === 'happy' ? Math.sin(t * 12) * 1.5 : 0) + (mood === 'oops' ? Math.sin(t * 30) * 1 : 0);
-  plate(c, -6, -88 + hb, -0.55, 8);
-  plate(c, 6, -96 + hb, -0.15, 9);
-  const headG = c.createRadialGradient(8, -88 + hb, 4, 18, -72 + hb, 44);
-  headG.addColorStop(0, '#93f29a'); headG.addColorStop(0.55, G1); headG.addColorStop(1, '#3ab657');
-  shape(c, headG, () => { c.ellipse(16, -72 + hb, 30, 26, 0, 0, TAU); c.moveTo(52, -60 + hb); c.ellipse(36, -60 + hb, 16, 13, 0, 0, TAU); });
-  // eyes
-  const lx = clamp((o.look ? o.look.x : 0.3) * Math.sign(f || 1), -1, 1), ly = clamp(o.look ? o.look.y : 0, -1, 1);
+  const bg = c.createLinearGradient(-20, -58 + bob, 20, -8 + bob); bg.addColorStop(0, LG); bg.addColorStop(1, MG);
+  ellS(c, 0, -32 + bob, 25, 24, bg, 5);
+  ell(c, 8, -28 + bob, 14, 16, CR);
+  c.strokeStyle = 'rgba(214,180,110,0.5)'; c.lineWidth = 2;
+  for (const yy of [-30, -22]) { c.beginPath(); c.moveTo(1, yy + bob); c.quadraticCurveTo(8, yy + 3 + bob, 17, yy + bob); c.stroke(); }
+  // near leg
+  rr(c, 2 + nA.x, -18 + nA.y, 16, 19, 8, MG, 4.5);
+  ellS(c, 11 + nA.x, -3 + nA.y, 12.5, 6, MG, 4.5);
+  for (const tx of [15, 19.5]) ell(c, tx + nA.x, -2.5 + nA.y, 1.9, 1.6, CR);
+  // scarf: band at the neck plus a tail flying back
+  const sc = o.scarf || 0, fl = Math.sin(t * 11) * (1.5 + sc * 3);
+  shape(c, '#ff5a5a', () => { c.moveTo(-8, -52 + bob); c.quadraticCurveTo(-22 - sc * 10, -56 + bob + fl, -30 - sc * 16, -48 + bob - fl - sc * 4); c.quadraticCurveTo(-22 - sc * 8, -44 + bob + fl * 0.5, -6, -45 + bob); c.closePath(); }, 4);
+  shape(c, '#ff5a5a', () => { c.moveTo(2, -51 + bob); c.quadraticCurveTo(14, -48 + bob, 26, -53 + bob); c.quadraticCurveTo(22, -40 + bob, 15, -33 + bob); c.quadraticCurveTo(7, -40 + bob, 2, -51 + bob); c.closePath(); }, 4);
+  for (const [dx, dy] of [[10, -46], [19, -47], [15, -40]]) ell(c, dx, dy + bob, 1.8, 1.8, '#fff');
+  // head: round dome + snout, one smooth outline
+  const hg = c.createRadialGradient(HX - 8, HY - 14, 4, HX + 6, HY + 4, 48);
+  hg.addColorStop(0, '#a6f2ae'); hg.addColorStop(0.5, LG); hg.addColorStop(1, MG);
+  union(c, hg, () => { c.ellipse(HX, HY, 31, 27, 0, 0, TAU); c.moveTo(HX + 46, HY + 8); c.ellipse(HX + 25, HY + 8, 21, 16, 0, 0, TAU); }, 2.5);
+  ell(c, HX - 10, HY - 16, 11, 5.5, 'rgba(255,255,255,0.35)', -0.4);
+  // eyes (look toward the next number)
+  const lx = clamp((o.look ? o.look.x : 0.3) * Math.sign(f || 1), -1, 1) * 1.6, ly = clamp(o.look ? o.look.y : 0, -1, 1) * 1.6;
   const blink = mood === 'sleepy' || ((t % 3.7) > 3.58 && mood !== 'wow');
-  if (blink) {
-    c.strokeStyle = OUT; c.lineWidth = 3.5;
-    c.beginPath(); c.arc(22, -74 + hb, 8, 0.25, Math.PI - 0.25); c.stroke();
-    c.beginPath(); c.arc(41, -75 + hb, 5, 0.3, Math.PI - 0.3); c.stroke();
-  } else {
-    const big = mood === 'wow' ? 1.15 : 1;
-    ellS(c, 41, -76 + hb, 6.5 * big, 10.5 * big, '#fff', 3);
-    ell(c, 42 + lx * 2, -75 + hb + ly * 2.5, 4.2, 6, '#2b1f3d');
-    ell(c, 43.5 + lx * 2, -78 + hb + ly * 2.5, 1.6, 1.8, '#fff');
-    ellS(c, 22, -75 + hb, 11 * big, 13.5 * big, '#fff', 3.5);
-    const ex = 23 + lx * 3.5, ey = -73 + hb + ly * 3.5;
-    const ig = c.createRadialGradient(ex, ey, 1, ex, ey, 8.5);
-    ig.addColorStop(0, '#5b3c8f'); ig.addColorStop(0.6, '#2b1f3d'); ig.addColorStop(1, '#1a1228');
-    ell(c, ex, ey, 7.5, 8.8, ig);
-    ell(c, ex + 3, ey - 4.5, 3.2, 3.6, '#fff');
-    ell(c, ex - 2.5, ey + 4, 1.6, 1.6, '#fff');
+  const big = mood === 'wow' ? 1.15 : 1;
+  const eyes = [[HX + 8, HY - 4, 8.2, 10], [HX + 27, HY - 5, 6.8, 8.8]];
+  for (const [ex, ey, rx, ry] of eyes) {
+    if (blink) { c.strokeStyle = OUT; c.lineWidth = 3.5; c.beginPath(); c.arc(ex, ey - 1, rx * 0.8, 0.3, Math.PI - 0.3); c.stroke(); continue; }
+    const X = ex + lx, Y = ey + ly;
+    const ig = c.createLinearGradient(X, Y - ry, X, Y + ry); ig.addColorStop(0, '#1d1430'); ig.addColorStop(1, '#4a3680');
+    ell(c, X, Y, rx * big, ry * big, ig);
+    ell(c, X + rx * 0.3, Y - ry * 0.38, rx * 0.42, rx * 0.42, '#fff');
+    ell(c, X - rx * 0.3, Y + ry * 0.4, rx * 0.2, rx * 0.2, '#fff');
   }
-  if (o.hat === 1 && !blink) drawGlasses(c, 29, -75 + hb, 1);
-  // brows
+  if (o.hat === 1 && !blink) drawGlasses(c, HX + 18, HY - 5, 1);
+  if (mood === 'wow' || mood === 'oops') {
+    c.strokeStyle = OUT; c.lineWidth = 3;
+    for (const [ex, ey] of eyes) { c.beginPath(); c.moveTo(ex - 5, ey - 16 - (mood === 'wow' ? 3 : 0)); c.quadraticCurveTo(ex, ey - 19 - (mood === 'wow' ? 3 : -1), ex + 5, ey - 16 - (mood === 'wow' ? 3 : 2)); c.stroke(); }
+  }
+  // cheeks, nostrils, mouth
+  ell(c, HX + 2, HY + 9, 6, 3.6, 'rgba(255,120,150,0.55)');
+  ell(c, HX + 34, HY + 7, 4.5, 3, 'rgba(255,120,150,0.55)');
+  ell(c, HX + 40, HY, 1.6, 1.3, OUT); ell(c, HX + 44.5, HY + 1, 1.5, 1.2, OUT);
   c.strokeStyle = OUT; c.lineWidth = 3;
-  const browUp = mood === 'wow' ? -5 : mood === 'oops' ? -2 : 0;
-  c.beginPath(); c.moveTo(13, -92 + hb + browUp); c.quadraticCurveTo(21, -96 + hb + browUp, 29, -92 + hb + browUp + (mood === 'oops' ? 3 : 0)); c.stroke();
-  // snout: nostrils, mouth, cheeks
-  ell(c, 46, -64 + hb, 1.7, 1.4, OUT); ell(c, 50.5, -63 + hb, 1.5, 1.3, OUT);
-  ell(c, 16, -59 + hb, 6.5, 4, 'rgba(255,110,150,0.5)');
-  c.strokeStyle = OUT; c.lineWidth = 3;
+  const mx = HX + 22, my = HY + 13;
   if (mood === 'happy') {
-    shape(c, '#8a2b4a', () => { c.moveTo(27, -57 + hb); c.quadraticCurveTo(39, -40 + hb, 51, -56 + hb); c.quadraticCurveTo(39, -52 + hb, 27, -57 + hb); c.closePath(); }, 3);
-    ell(c, 39, -48 + hb, 6, 3.5, '#ff6f8f');
-    rrF(c, 31, -56 + hb, 4, 3.5, 1, '#fff');
+    shape(c, '#7a2445', () => { c.moveTo(mx - 9, my - 2); c.quadraticCurveTo(mx, my + 14, mx + 11, my - 2); c.quadraticCurveTo(mx + 1, my + 1, mx - 9, my - 2); c.closePath(); }, 2.5);
+    ell(c, mx + 1, my + 5.5, 4.5, 2.6, '#ff7896');
   } else if (mood === 'wow') {
-    ellS(c, 40, -52 + hb, 5, 6, '#8a2b4a', 3);
+    ellS(c, mx + 1, my + 2, 4, 5, '#7a2445', 2.5);
   } else if (mood === 'oops') {
-    c.beginPath(); c.moveTo(30, -53 + hb); for (let i = 1; i <= 4; i++) c.lineTo(30 + i * 5, -53 + hb + (i % 2 ? -2 : 2)); c.stroke();
-    shape(c, '#8fd8ff', () => { c.moveTo(-4, -94 + hb); c.quadraticCurveTo(-9, -84 + hb, -4, -82 + hb); c.quadraticCurveTo(1, -84 + hb, -4, -94 + hb); }, 2);
+    c.beginPath(); c.moveTo(mx - 7, my + 1); for (let i = 1; i <= 4; i++) c.lineTo(mx - 7 + i * 4, my + 1 + (i % 2 ? -2 : 2)); c.stroke();
+    shape(c, '#8fd8ff', () => { c.moveTo(HX - 18, HY - 18); c.quadraticCurveTo(HX - 23, HY - 8, HX - 18, HY - 6); c.quadraticCurveTo(HX - 13, HY - 8, HX - 18, HY - 18); }, 2);
+  } else if (mood === 'sleepy') {
+    ellS(c, mx + 1, my + 2, 3, 2.5, '#7a2445', 2.5);
+    outlinedText(c, 'z', HX + 30 + Math.sin(t * 2) * 3, HY - 36 - (t * 8) % 12, 14, '#fff', OUT, 0.2);
   } else {
-    c.beginPath(); c.moveTo(29, -55 + hb); c.quadraticCurveTo(39, -47 + hb, 50, -55 + hb); c.stroke();
+    c.beginPath(); c.moveTo(mx - 8, my - 1); c.quadraticCurveTo(mx + 1, my + 7, mx + 10, my - 1); c.stroke();
   }
-  // arm
-  const wave = o.wave ? -1.9 + Math.sin(t * 12) * 0.5 : 0.35 + Math.sin(walk) * 0.35 * mv + (mood === 'wow' ? -1.2 : 0);
-  c.save(); c.translate(14, -40 + bob); c.rotate(wave);
-  rr(c, -5, -2, 10, 18, 5, '#4fc865', 4);
-  ell(c, 0, 15, 5.5, 4.5, '#4fc865'); c.restore();
-  // scarf flows with speed
-  const sc = o.scarf || 0, sl = 0.3 + sc * 0.9, fl = Math.sin(t * 11) * 3 * (0.3 + sc);
-  shape(c, '#ff4f4f', () => { c.moveTo(-2, -50 + bob); c.quadraticCurveTo(-14 * sl - 6, -54 + bob + fl, -26 * sl - 6, -46 + bob - fl - sc * 6); c.lineTo(-22 * sl - 4, -40 + bob + fl * 0.5); c.quadraticCurveTo(-10, -42 + bob, -2, -44 + bob); c.closePath(); }, 4);
-  rr(c, -4, -54 + bob, 32, 11, 5.5, '#ff4f4f', 4);
-  for (const dx of [2, 12, 22]) ell(c, dx, -48.5 + bob, 2.2, 2.2, '#fff');
-  // hat
-  if (o.hat != null && o.hat >= 0 && o.hat !== 1) { c.save(); c.translate(14, -96 + hb); c.rotate(-0.08); drawHat(c, o.hat, t, sq); c.restore(); }
+  // near arm (waves when happy)
+  const arm = o.wave ? -2.5 + Math.sin(t * 12) * 0.45 : -0.75 + sw * 0.35 + (mood === 'wow' ? -1.3 : 0);
+  c.save(); c.translate(20, -38 + bob); c.rotate(arm);
+  union(c, MG, () => { c.ellipse(0, 6, 5, 8, 0, 0, TAU); c.moveTo(5.5, 13); c.arc(0, 13, 5.5, 0, TAU); }, 2.2);
+  c.restore();
+  // hat / diving helmet
+  if (o.hat != null && o.hat >= 0 && o.hat !== 1) { c.save(); c.translate(HX + 2, HY - 24); c.rotate(-0.1); drawHat(c, o.hat, t, sq); c.restore(); }
   if (o.helmet) {
-    c.beginPath(); c.arc(20, -70 + hb, 40, 0, TAU);
+    c.beginPath(); c.arc(HX + 8, HY + 4, 44, 0, TAU);
     c.fillStyle = 'rgba(200,240,255,0.16)'; c.fill();
     c.lineWidth = 4; c.strokeStyle = 'rgba(255,255,255,0.85)'; c.stroke();
-    c.beginPath(); c.arc(20, -70 + hb, 32, -2.6, -1.9); c.strokeStyle = 'rgba(255,255,255,0.9)'; c.lineWidth = 4; c.stroke();
+    c.beginPath(); c.arc(HX + 8, HY + 4, 36, -2.6, -1.9); c.strokeStyle = 'rgba(255,255,255,0.9)'; c.lineWidth = 4; c.stroke();
   }
   c.restore();
 }
@@ -1756,37 +1769,82 @@ const dashLook = () => ({ x: Math.sin(T * 0.7) * 0.6, y: Math.sin(T * 0.5) * 0.3
 // Draw: screens
 // ============================================================
 function drawTitle() {
-  skyBg('#7fd3ff', '#e9fbff');
-  driftClouds();
-  ctx.fillStyle = '#7fd35a'; ctx.beginPath(); ctx.moveTo(0, H);
-  for (let x = 0; x <= W; x += 20) ctx.lineTo(x, H * 0.72 + Math.sin(x * 0.006 + 1) * 30);
+  const u = Math.min(W, H), m = margins();
+  skyBg('#6fcbff', '#dff6ff');
+  // sun
+  const sx = W * 0.12 + m.l, sy = H * 0.12 + m.t;
+  ctx.save(); ctx.translate(sx, sy); ctx.rotate(T * 0.15);
+  ctx.fillStyle = 'rgba(255,240,150,0.45)';
+  for (let i = 0; i < 12; i++) { ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, u * 0.2, i * TAU / 12, i * TAU / 12 + 0.22); ctx.closePath(); ctx.fill(); }
+  ctx.restore();
+  ell(ctx, sx, sy, u * 0.07, u * 0.07, '#ffe46b');
+  driftClouds(0.85);
+  // layout
+  const portrait = H > W * 1.1;
+  const ts = portrait ? Math.min(W / 6.2, 84) : Math.min(W / 11, u * 0.11, 92);
+  const lines = portrait ? ["Dash's", 'Number Quest'] : ["Dash's Number Quest"];
+  const titleTop = m.t + ts * 0.65;
+  const bh = Math.min(96, u * 0.15), bw = Math.min(W * 0.6, 340);
+  const btnY = H - m.b - bh * 0.7;
+  const groundY = btnY - bh * 1.05;
+  // hills
+  ctx.fillStyle = '#86d65e'; ctx.beginPath(); ctx.moveTo(0, H);
+  for (let x = 0; x <= W; x += 16) ctx.lineTo(x, groundY - u * 0.05 + Math.sin(x / W * 5 + 1) * u * 0.035);
   ctx.lineTo(W, H); ctx.fill();
-  ctx.fillStyle = '#97de6c'; ctx.beginPath(); ctx.moveTo(0, H);
-  for (let x = 0; x <= W; x += 20) ctx.lineTo(x, H * 0.8 + Math.sin(x * 0.009) * 22);
+  ctx.fillStyle = '#a2e573'; ctx.beginPath(); ctx.moveTo(0, H);
+  for (let x = 0; x <= W; x += 16) { const k = (x - W / 2) / (W / 2); ctx.lineTo(x, groundY - u * 0.015 + k * k * u * 0.06); }
   ctx.lineTo(W, H); ctx.fill();
-  const u = Math.min(W, H);
+  for (let i = 0; i < 14; i++) { const x = ((i * 0.137 + 0.05) % 1) * W, k = (x - W / 2) / (W / 2), y = groundY + k * k * u * 0.06 + u * 0.02 + (i % 3) * u * 0.025; if (Math.abs(x - W / 2) > u * 0.12) { ctx.save(); ctx.translate(x, y); ctx.scale(u / 500, u / 500); F.flower(ctx, (i * 0.31) % 1); ctx.restore(); } }
+  // title
+  lines.forEach((line, li) => {
+    const sz = fitText(ctx, line, W - m.l - m.r - 20, ts);
+    ctx.font = font(sz);
+    let x = W / 2 - ctx.measureText(line).width / 2;
+    const y = titleTop + li * sz * 1.02;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i]; ctx.font = font(sz); const cw = ctx.measureText(ch).width;
+      outlinedText(ctx, ch, x + cw / 2, y + Math.sin(T * 3 + i * 0.5 + li) * sz * 0.05, sz, RAINBOW[(i + li * 3) % RAINBOW.length], OUT, 0.2);
+      x += cw;
+    }
+  });
+  const subY = titleTop + (lines.length - 1) * ts * 1.02 + ts * 0.95;
+  const ss = Math.max(18, ts * 0.36), sub = 'Count from 1 to 100!';
+  ctx.font = font(ss); const sw = ctx.measureText(sub).width + ss * 1.6;
+  rrF(ctx, W / 2 - sw / 2, subY - ss * 0.8 + 4, sw, ss * 1.6, ss * 0.8, 'rgba(0,0,0,0.15)');
+  rrF(ctx, W / 2 - sw / 2, subY - ss * 0.8, sw, ss * 1.6, ss * 0.8, '#fff');
+  outlinedText(ctx, sub, W / 2, subY + 1, ss, OUT, '', 0);
+  // rainbow arc of numbers over Dash
+  const tr = clamp(u * 0.045, 20, 40);
+  const top = subY + ss + tr * 1.4;
+  const ry = Math.max(40, groundY - top), rx = Math.min(W * 0.42, ry * 1.6 + tr * 2);
+  // Dash
+  const s = Math.max(0.4, Math.min((ry - tr * 2.4) / 122, rx / 72));
+  const glow = ctx.createRadialGradient(W / 2, groundY - 60 * s, 10, W / 2, groundY - 60 * s, 110 * s);
+  glow.addColorStop(0, 'rgba(255,255,255,0.6)'); glow.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = glow; ctx.fillRect(W / 2 - 120 * s, groundY - 180 * s, 240 * s, 200 * s);
   for (let i = 1; i <= 10; i++) {
-    const a = T * 0.4 + i * TAU / 10;
-    const x = W / 2 + Math.cos(a) * Math.min(W * 0.4, u * 0.62), y = H * 0.53 + Math.sin(a) * u * 0.2;
-    drawToken(ctx, x, y + Math.sin(T * 2 + i) * 6, u * 0.055, i);
+    const a = Math.PI * (1.1 + 0.8 * (i - 1) / 9);
+    const x = W / 2 + Math.cos(a) * rx, y = groundY + Math.sin(a) * ry + Math.sin(T * 2.5 + i * 0.8) * tr * 0.15;
+    const pa = pressAnim['tt' + i] || 0;
+    drawToken(ctx, x, y, tr * (1 + pa * 0.4), i);
+    buttons.push({ id: 'tt' + i, x, y, r: tr, silent: true, onTap: () => { initAudio(); sfx.collect(i); say(spoken(i)); burst(sparts, x, y, 12, [tokenColor(i).main, '#fff'], { g: 200, max: 220 }); } });
   }
-  const title = "Dash's Number Quest";
-  const ts = Math.min(W / 11, u * 0.11);
-  ctx.font = font(ts);
-  let x = W / 2 - ctx.measureText(title).width / 2;
-  for (let i = 0; i < title.length; i++) {
-    const ch = title[i]; ctx.font = font(ts); const cw = ctx.measureText(ch).width;
-    outlinedText(ctx, ch, x + cw / 2, H * 0.15 + SA.t + Math.sin(T * 3 + i * 0.5) * ts * 0.08, ts, RAINBOW[i % RAINBOW.length], OUT, 0.2);
-    x += cw;
-  }
-  outlinedText(ctx, 'Count from 1 to 100!', W / 2, H * 0.15 + SA.t + ts * 0.95, ts * 0.42, '#fff', OUT, 0.18);
-  const ph = (T * 3) % Math.PI, hop = Math.sin(ph) * u * 0.05;
-  const squ = ph < 0.25 || ph > Math.PI - 0.25 ? 0.35 : -0.15;
-  drawFriendsRow(W / 2, H * 0.77, u / 520, W * 0.8);
-  ell(ctx, W / 2, H * 0.71, u * 0.12, u * 0.025, 'rgba(0,0,0,0.15)');
-  drawDash(ctx, W / 2, H * 0.71 - hop, Math.min(u / 250, (H * 0.71 - H * 0.15 - SA.t - Math.min(W / 11, u * 0.11) * 1.3) / 125), { mood: 'happy', wave: true, hat: save.hat, look: dashLook(), sq: squ });
-  const bw = Math.min(W * 0.5, 320), bh = Math.min(96, u * 0.15);
-  pillBtn('play', W / 2, H - margins().b - bh * 0.7, bw, bh, '#3cc35a', 'PLAY', 'play', startGame, { pulse: true });
+  // friends walk beside Dash
+  const fr = friendsList(), fs = s * 0.7;
+  fr.forEach((fi, k) => {
+    const side = k % 2 ? 1 : -1, n = Math.floor(k / 2);
+    const x = W / 2 + side * (70 * s + 40 * fs + n * 46 * fs), y = groundY + 4 * s;
+    if (Math.abs(x - W / 2) > W * 0.48) return;
+    const hop = Math.abs(Math.sin(T * 4 + k * 0.9)) * 7 * fs;
+    ell(ctx, x, y, 16 * fs, 5 * fs, 'rgba(0,0,0,0.13)');
+    ctx.save(); ctx.translate(x, y - hop); ctx.scale(-side * fs, fs); CR[WORLDS[fi].critter](ctx, T + k, { v: 0.3, happy: 1, moving: true }); ctx.restore();
+  });
+  const ph = (T * 2.6) % Math.PI, hop = Math.sin(ph) * 14 * s;
+  const squ = ph < 0.22 || ph > Math.PI - 0.22 ? 0.3 : -0.1;
+  ell(ctx, W / 2, groundY, 40 * s * (1 - hop / (60 * s)), 9 * s, 'rgba(0,0,0,0.16)');
+  drawDash(ctx, W / 2 - 6 * s, groundY - hop, s, { mood: 'happy', wave: true, hat: save.hat, look: { x: 0.2, y: -0.8 }, sq: squ });
+  drawParts(ctx, sparts);
+  pillBtn('play', W / 2, btnY, bw, bh, '#3cc35a', 'PLAY', 'play', startGame, { pulse: true });
 }
 
 function mapNodes() {
@@ -2192,7 +2250,7 @@ function drawCelebrate() {
     drawDash(ctx, W / 2, dy - hop, ds, { face: Math.sin(T * 2) > 0 ? 1 : -1, mood: 'happy', wave: true, walk: T * 8, moving: true, hat: showHat ? save.hat : -1, look: { x: 0.4, y: -0.5 } });
     if (cele.firstTime && t > 0.6 && t < 1.4) {
       const k = (t - 0.6) / 0.8;
-      ctx.save(); ctx.translate(W / 2 + 14 * ds, lerp(-80, dy - hop - 96 * ds, smooth(k))); ctx.rotate((1 - k) * 6); ctx.scale(ds, ds);
+      ctx.save(); ctx.translate(W / 2 + 14 * ds, lerp(-80, dy - hop - 104 * ds, smooth(k))); ctx.rotate((1 - k) * 6); ctx.scale(ds, ds);
       drawHat(ctx, wi, T, 0); ctx.restore();
     }
     if (cele.firstTime && t > 1.4 && !cele.hatBurst) { cele.hatBurst = true; burst(sparts, W / 2, dy - 110 * ds, 30, ['#ffd23f', '#fff', '#ff7eb6'], { g: 200 }); sfx.sparkle(); }
@@ -2319,7 +2377,7 @@ function drawFinale() {
   outlinedText(ctx, '100', 0, -46, 44, '#fff', '#c98a00', 0.16);
   ell(ctx, -30, -64, 8, 18, 'rgba(255,255,255,0.5)', 0.2);
   ctx.restore();
-  drawDash(ctx, W / 2 + u * 0.2, H * 0.58 - Math.abs(Math.sin(T * 5)) * u * 0.03, Math.min(u / 300, (H * 0.58 - m.t - tsz * 1.3) / 135), { face: -1, mood: 'happy', wave: true, hat: save.hat, look: { x: -0.5, y: -0.3 } });
+  drawDash(ctx, W / 2 + u * 0.2, H * 0.58 - Math.abs(Math.sin(T * 5)) * u * 0.03, Math.min(u / 300, (H * 0.58 - m.t - tsz * 1.3) / 175), { face: -1, mood: 'happy', wave: true, hat: save.hat, look: { x: -0.5, y: -0.3 } });
   drawFriendsRow(W / 2, H * 0.64, u / 600, W * 0.9);
   const r = Math.min(W / 24, 34);
   for (let i = 1; i <= 10; i++) {
@@ -2367,10 +2425,10 @@ function renderIcon(size) {
   const g = c.createLinearGradient(0, 0, 0, size); g.addColorStop(0, '#8fe3ff'); g.addColorStop(1, '#3fb7e8');
   c.fillStyle = g; c.fillRect(0, 0, size, size);
   c.fillStyle = '#97de6c'; c.beginPath(); c.ellipse(size / 2, size * 0.95, size * 0.75, size * 0.22, 0, 0, TAU); c.fill();
-  drawDash(c, size * 0.42, size * 0.9, size / 125, { mood: 'happy', look: { x: 0.4, y: -0.2 } });
-  const sp = tokenSprite(1, 1), ts = size * 0.3;
-  c.drawImage(sp, size * 0.66, size * 0.06, ts, ts);
+  drawDash(c, size * 0.38, size * 0.92, size / 140, { mood: 'happy', look: { x: 0.6, y: -0.6 } });
+  const sp = tokenSprite(1, 1), ts = size * 0.26;
+  c.drawImage(sp, size * 0.72, size * 0.03, ts, ts);
   return cv.toDataURL('image/png');
 }
-window.__dash = { get state() { return state; }, get level() { return level; }, get cele() { return cele; }, startLevel, goCelebrate, goFinale, goChart, goMap, goWardrobe, popBalloon, jump, player, save, store, renderIcon };
+window.__dash = { get state() { return state; }, get level() { return level; }, get cele() { return cele; }, startLevel, goCelebrate, goFinale, drawDash, setT: (v) => { T = v; }, goChart, goMap, goWardrobe, popBalloon, jump, player, save, store, renderIcon };
 })();
