@@ -25,6 +25,20 @@ Each island teaches the next ten numbers and adds one new way to play, so the ga
 | 9 | 81 to 90 | Outer Space | Low gravity and numbers orbiting planets |
 | 10 | 91 to 100 | Rainbow Castle | Everything together, plus surprise gift boxes |
 
+## Bonus games between islands
+
+After each island a bonus game pops up, and each one still practices counting:
+
+| Game | How to play | What it teaches |
+| --- | --- | --- |
+| **Dino Dash** | Dash runs on his own. Tap to jump, tap again for a spinning double jump, bounce on mushrooms | Grab number coins in order, using the numbers from the island just finished |
+| **Fruit Catch** | Drag Dash left and right to catch fruit falling from the trees in his basket | Counting real things from 1 to 10 |
+| **Blast Off!** | Tap to count down from 10 to 1, then steer the rocket through space and orbit a smiling planet | Counting backwards, then collecting number stars in order |
+| **Hungry Monster** | Tap treats to feed a furry monster exactly the number it asks for (three rounds) | Matching a number to an amount |
+
+Each game you have played shows up on the **Bonus Games** screen (yellow game controller button on the map),
+so it can be played again any time.
+
 ## Rewards that build up
 
 - **Hats:** finishing an island for the first time wins Dash a new hat (flower crown, star sunglasses,
