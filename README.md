@@ -2,50 +2,73 @@
 
 A colorful adventure game that teaches little kids (ages 3 to 5) to **count from 1 to 100 in English**.
 
-Kids walk Dash the dinosaur around 10 big worlds, finding glowing number bubbles **in order**.
+Kids walk Dash the dinosaur explorer around 10 big worlds, finding glowing number bubbles **in order**.
 Every number is shown big, written as a word ("twenty-three"), and **spoken out loud**.
+Made for tablets first, and it also works on phones and computers.
 
 **Play it:** https://jackelamen.github.io/counting-game/
 
-## The adventure
+## A new idea in every world
 
-| Island | Numbers | World |
-| --- | --- | --- |
-| 1 | 1 to 10 | Sunny Meadow (butterflies) |
-| 2 | 11 to 20 | Sandy Beach (crabs) |
-| 3 | 21 to 30 | Jungle Jumble (parrots) |
-| 4 | 31 to 40 | Snowy Peaks (penguins) |
-| 5 | 41 to 50 | Candy Land (gummy friends) |
-| 6 | 51 to 60 | Desert Dunes (lizards) |
-| 7 | 61 to 70 | Under the Sea (fish) |
-| 8 | 71 to 80 | Volcano Valley (ember buddies) |
-| 9 | 81 to 90 | Outer Space (aliens) |
-| 10 | 91 to 100 | Rainbow Castle (bunnies) |
+Each island teaches the next ten numbers and adds one new way to play, so the game keeps growing.
 
-- The number to find **glows**, and a big arrow at the edge of the screen points the way.
-- Touching the wrong number gives a gentle *boing* and the voice says which number it was and which one to find.
-- If a kid gets stuck, a sparkly star trail appears and the voice reminds them which number to find.
-- After every world there is a party, and everyone **counts all 10 numbers together**.
-- The **Number Chart** (orange grid button on the map) shows 1 to 100. Tap any number to hear it, or use
-  "1, 2, 3..." and "10, 20, 30..." to count along.
-- Finish all 10 worlds to become a **Counting Champion** 🏆.
+| Island | Numbers | World | New idea |
+| --- | --- | --- | --- |
+| 1 | 1 to 10 | Sunny Meadow | Walk to the numbers in order |
+| 2 | 11 to 20 | Sandy Beach | Some numbers float on balloons: jump to grab them |
+| 3 | 21 to 30 | Jungle Jumble | Numbers hide in bushes: walk in to find them |
+| 4 | 31 to 40 | Snowy Peaks | Slippery ice that makes Dash slide |
+| 5 | 41 to 50 | Candy Land | Bouncy jelly pads launch Dash up to cloud numbers |
+| 6 | 51 to 60 | Desert Dunes | Numbers ride rolling tumbleweeds |
+| 7 | 61 to 70 | Under the Sea | Floaty swimming and drifting numbers |
+| 8 | 71 to 80 | Volcano Valley | Numbers stuck in crystals: jump next to one to smash it |
+| 9 | 81 to 90 | Outer Space | Low gravity and numbers orbiting planets |
+| 10 | 91 to 100 | Rainbow Castle | Everything together, plus surprise gift boxes |
+
+## Rewards that build up
+
+- **Hats:** finishing an island for the first time wins Dash a new hat (flower crown, star sunglasses,
+  explorer hat, beanie, party hat, cowboy hat, pirate hat, fire helmet, space antennas, golden crown).
+  Change hats any time with the pink hat button on the map.
+- **Friends parade:** the critter from each finished world joins Dash and follows him through every
+  later level, hopping with joy each time he finds a number.
+- **Balloon party:** after each world, pop the 10 number balloons in order to practice counting again.
+- **Map journey:** Dash walks along the path to the next island and the lock bursts open.
+- Finish all 10 worlds to become a **Counting Champion** 🏆 and count to 100 by tens.
+
+## Helpful by design
+
+- The number to find **glows**, Dash's eyes look toward it, and an arrow at the screen edge points the way.
+- Touching the wrong number gives a gentle *boing* and the voice says which number it was and which to find.
+- If a kid gets stuck, a sparkly star trail appears. Near a tricky number the voice gives a tip
+  and the jump button pulses.
+- Dash steers around trees and rocks by himself, so little fingers never get stuck.
+- The **Number Chart** (orange grid button on the map) shows 1 to 100. Tap any number to hear it,
+  or use "1, 2, 3..." and "10, 20, 30..." to count along.
 - Progress is saved in the browser.
 
 ## Controls
 
 | | |
 | --- | --- |
-| Touch / mouse | Tap or hold anywhere and Dash walks there |
-| Keyboard | Arrow keys or WASD to walk, Space to jump, Esc for the map |
+| Touch / mouse | Touch or hold anywhere and Dash walks there |
+| Jump button | Big orange button in the bottom right corner |
+| Keyboard | Arrow keys or WASD to walk, Space to jump, R to hear the number again, Esc for the map |
 | Gamepad | Left stick or D-pad to walk, A to jump |
 | Speaker in the top bubble | Hear the number to find again |
 
-Grown-up tip: to skip ahead, press and hold a locked island on the map for 3 seconds.
+## Tablet tips for grown-ups
+
+- Add it to the home screen for a full-screen app that also works offline:
+  on iPad, tap Share and then **Add to Home Screen**; on Android, use the browser menu and **Install app**.
+- Turn the volume up and make sure the iPad is not muted so you can hear the voice.
+- To skip ahead, press and hold a locked island on the map for 3 seconds.
 
 ## Tech
 
-Plain HTML5 canvas and JavaScript. No build step, no image or sound files: all art is drawn in code,
-the music and sound effects are synthesized with the Web Audio API, and the voice uses the browser's
-built-in speech (Web Speech API). Turn the device volume up! Works best in Chrome, Edge, or Safari.
+Plain HTML5 canvas and JavaScript. No build step and no image or sound files in the game itself:
+all art is drawn in code, the music (a different feel for every world) and sound effects are
+synthesized with the Web Audio API, and the voice uses the browser's built-in speech (Web Speech API).
+A small service worker and web app manifest make it installable and playable offline.
 
 Run locally by opening `index.html` in a browser.
