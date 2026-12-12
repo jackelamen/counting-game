@@ -1631,7 +1631,9 @@ function updatePlay(dt, gp) {
   L.friends.forEach((f, i) => {
     f.t += dt; f.happy -= dt;
     const idx = P.trail.length - 1 - (i + 1) * 9;
-    const tp = P.trail[Math.max(0, idx)] || { x: P.x, y: P.y };
+    let tp = P.trail[Math.max(0, idx)] || { x: P.x, y: P.y };
+    const gap = 62 + i * 46;
+    if (Math.hypot(tp.x - P.x, tp.y - P.y) < gap) tp = { x: P.x - P.faceS * gap, y: P.y + (i % 2 ? 22 : -10) };
     const ddx = tp.x - f.x, ddy = tp.y - f.y;
     f.moving = Math.hypot(ddx, ddy) > 3;
     f.x += ddx * Math.min(1, dt * 8); f.y += ddy * Math.min(1, dt * 8);
@@ -1755,6 +1757,19 @@ function pillBtn(id, cx, cy, w, h, color, label, iconName, onTap, o = {}) {
   if (label) outlinedText(ctx, label, tx, h * 0.03, fitText(ctx, label, w - h * 1.3, h * 0.42), '#fff', 'rgba(0,0,0,0.35)', 0.14);
   ctx.restore();
   buttons.push({ id, x: cx - w / 2, y: cy - h / 2, w, h, onTap, silent: o.silent });
+}
+// Soft edge shading that gives every scene a bit of depth and focus.
+let vigCache = null;
+function vignette(col = '28,18,60', a = 0.24) {
+  const key = W + 'x' + H + col + a;
+  if (!vigCache || vigCache.key !== key) {
+    const g = ctx.createRadialGradient(W / 2, H * 0.48, Math.min(W, H) * 0.38, W / 2, H * 0.48, Math.hypot(W, H) * 0.62);
+    g.addColorStop(0, `rgba(${col},0)`); g.addColorStop(0.65, `rgba(${col},${a * 0.45})`); g.addColorStop(1, `rgba(${col},${a})`);
+    const l = ctx.createLinearGradient(0, 0, 0, H * 0.3); l.addColorStop(0, 'rgba(255,255,240,0.16)'); l.addColorStop(1, 'rgba(255,255,240,0)');
+    vigCache = { key, g, l };
+  }
+  ctx.fillStyle = vigCache.l; ctx.fillRect(0, 0, W, H * 0.3);
+  ctx.fillStyle = vigCache.g; ctx.fillRect(0, 0, W, H);
 }
 function skyBg(c1, c2) {
   const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, c1); g.addColorStop(1, c2);
@@ -1880,8 +1895,42 @@ function mapNodes() {
   }
   return { nodes, r };
 }
+function drawMapSea() {
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#8fe0ff'); g.addColorStop(0.45, '#45bdf0'); g.addColorStop(1, '#1f8fd6');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // drifting patches of sunlight on the water
+  for (let i = 0; i < 7; i++) {
+    const x = ((i * 0.37 + T * 0.006 * (1 + i % 3)) % 1.3 - 0.15) * W, y = H * (0.2 + (i * 0.29) % 0.8);
+    ctx.globalAlpha = 0.1 + 0.05 * Math.sin(T * 0.7 + i);
+    ell(ctx, x, y, W * 0.16, H * 0.05, '#ffffff');
+  }
+  ctx.globalAlpha = 1;
+}
+function drawMapFish(nodes, r) {
+  const per = 4.2, cyc = Math.floor(T / per), t = (T % per) / 1.2;
+  if (t > 1.4) return;
+  const h = (k) => { const v = Math.sin(cyc * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
+  const x0 = W * (0.1 + h(1) * 0.8), y0 = H * (0.35 + h(2) * 0.55), dir = h(3) < 0.5 ? -1 : 1;
+  if (nodes.some(n => Math.hypot(n.x - x0, n.y - y0) < r * 1.9)) return;
+  const k = r / 60;
+  for (const tt of [0, 1]) {
+    const a = (t - tt) * 1.6; if (a < 0 || a > 1) continue;
+    ctx.globalAlpha = 1 - a; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(x0 + tt * 70 * k * dir, y0, (8 + a * 26) * k, (3 + a * 9) * k, 0, 0, TAU); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  if (t > 1) return;
+  const x = x0 + t * 70 * k * dir, y = y0 - Math.sin(t * Math.PI) * 60 * k;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(Math.atan2(-Math.cos(t * Math.PI) * 60 * Math.PI, 70 * dir) * 0.9); ctx.scale(k * dir, k);
+  shape(ctx, '#ff9a3c', () => { ctx.moveTo(-12, 0); ctx.lineTo(-24, -10); ctx.lineTo(-22, 0); ctx.lineTo(-24, 10); ctx.closePath(); }, 3);
+  ellS(ctx, 0, 0, 15, 9, '#ff9a3c', 3);
+  ell(ctx, -2, 3, 9, 4, '#ffd08a');
+  ell(ctx, 7, -2, 2.4, 2.8, OUT); ell(ctx, 7.6, -2.8, 0.9, 0.9, '#fff');
+  ctx.restore();
+  if (Math.random() < 0.3 && (t < 0.1 || t > 0.9)) burst(sparts, x, y0, 1, ['#ffffff', '#bdf0ff'], { min: 40, max: 120, g: 400, type: 'circle', life: 0.5, size: 0.8 });
+}
 function drawMap() {
-  skyBg('#7fd3ff', '#3fb7e8');
+  drawMapSea(); vignette('0,50,120', 0.28);
   for (let i = 0; i < 40; i++) {
     const x = (i * 173 + T * 10) % W, y = H * 0.15 + (i * 97) % (H * 0.85);
     ctx.globalAlpha = 0.25 + 0.25 * Math.sin(T * 2 + i); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
@@ -1900,6 +1949,7 @@ function drawMap() {
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
   }
   ctx.setLineDash([]);
+  drawMapFish(nodes, r);
   const cur = mapAnim ? mapAnim.from : currentIsland();
   nodes.forEach((n, i) => {
     const th = WORLDS[i];
@@ -1911,11 +1961,19 @@ function drawMap() {
     const bob = Math.sin(T * 1.5 + i) * 3;
     ctx.save(); ctx.translate(n.x, n.y + bob); ctx.scale(1 - pa * 0.1, 1 - pa * 0.1);
     if (isCur) { const k = 1.15 + Math.sin(T * 5) * 0.06; ctx.beginPath(); ctx.ellipse(0, r * 0.1, r * k, r * 0.75 * k, 0, 0, TAU); ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 6; ctx.stroke(); }
-    ell(ctx, 0, r * 0.3, r * 1.02, r * 0.5, 'rgba(255,255,255,0.35)');
+    ell(ctx, 0, r * 0.3, r * 1.2, r * 0.64, 'rgba(170,245,255,0.35)');
+    for (let q = 0; q < 2; q++) {
+      const p = (T * 0.45 + q * 0.5 + i * 0.13) % 1;
+      ctx.globalAlpha = (1 - p) * 0.55; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(0, r * 0.28, r * (1.0 + p * 0.32), r * 0.56 * (1 + p * 0.32), 0, 0, TAU); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ell(ctx, 0, r * 0.3, r * 1.02, r * 0.5, 'rgba(255,255,255,0.45)');
     ellS(ctx, 0, r * 0.16, r * 0.95, r * 0.55, th.out, 4);
     ellS(ctx, 0, 0, r * 0.95, r * 0.55, th.g1, 4);
     ctx.save(); ctx.beginPath(); ctx.ellipse(0, 0, r * 0.95, r * 0.55, 0, 0, TAU); ctx.clip();
-    ell(ctx, -r * 0.3, -r * 0.1, r * 0.4, r * 0.2, th.g3); ctx.restore();
+    ell(ctx, -r * 0.3, -r * 0.1, r * 0.4, r * 0.2, th.g3);
+    ctx.globalAlpha = 0.35; ell(ctx, -r * 0.35, -r * 0.32, r * 0.42, r * 0.1, '#ffffff'); ctx.globalAlpha = 1; ctx.restore();
     const dk = th.tall[0], ds = r / (BIG[dk] ? 260 : 130);
     ctx.save(); ctx.translate(-r * 0.32, r * 0.1); ctx.scale(ds, ds); D[dk](ctx, 0.3, T); ctx.restore();
     if (done && !(isCur && !mapAnim)) { ctx.save(); ctx.translate(r * 0.42, r * 0.12); ctx.scale(r / 110, r / 110); CR[th.critter](ctx, T + i, { v: 0.3, happy: 1, moving: false }); ctx.restore(); }
@@ -2109,6 +2167,7 @@ function drawPlay() {
     ctx.globalAlpha = 1;
   }
   ctx.restore();
+  vignette();
   drawAmbient(ctx);
   drawHUD();
 }
@@ -2156,13 +2215,14 @@ function drawHUD() {
   const sr = Math.min(25, (W - m.l - m.r) / 10 / 2.5), gap = sr * 2.45;
   const sy = py + ph + sr + 12;
   const sx0 = W / 2 - gap * 4.5;
+  { const bw = gap * 9 + sr * 3, bh = sr * 2.7; rrF(ctx, W / 2 - bw / 2, sy - bh / 2 + 3, bw, bh, bh / 2, 'rgba(40,30,70,0.18)'); rrF(ctx, W / 2 - bw / 2, sy - bh / 2, bw, bh, bh / 2, 'rgba(255,255,255,0.62)'); }
   for (let i = 0; i < 10; i++) {
     const n = L.first + i, x = sx0 + gap * i;
     const got = L.tokens[i] && L.tokens[i].got && !L.flyers.some(f => f.slot === i);
     const pop = L.slotPop[i];
     if (got) drawToken(ctx, x, sy, sr * (1 + pop * 0.5), n);
     else {
-      ctx.beginPath(); ctx.arc(x, sy, sr, 0, TAU); ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fill();
+      ctx.beginPath(); ctx.arc(x, sy, sr, 0, TAU); ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fill();
       ctx.lineWidth = 3; ctx.strokeStyle = n === L.next ? '#fff' : 'rgba(58,46,77,0.35)'; ctx.setLineDash(n === L.next ? [] : [4, 4]); ctx.stroke(); ctx.setLineDash([]);
       outlinedText(ctx, String(n), x, sy + 1, sr * (String(n).length > 2 ? 0.75 : 0.95), 'rgba(58,46,77,0.5)', '', 0);
       if (n === L.next && !L.complete) { ctx.beginPath(); ctx.arc(x, sy, sr * (1.2 + Math.sin(T * 6) * 0.1), 0, TAU); ctx.strokeStyle = tokenColor(n).main; ctx.lineWidth = 3; ctx.stroke(); }
@@ -2913,6 +2973,17 @@ function drawPlanet(c, x, y, R, half) {
     ring(0, Math.PI);
   }
 }
+function drawSpaceBall(c, x, y, R, col, v) {
+  if (v === 1) { c.save(); c.translate(x, y); c.rotate(0.35); c.strokeStyle = 'rgba(255,233,168,0.9)'; c.lineWidth = R * 0.14; c.beginPath(); c.ellipse(0, 0, R * 1.65, R * 0.4, 0, Math.PI, TAU); c.stroke(); c.restore(); }
+  const g = c.createRadialGradient(x - R * 0.4, y - R * 0.45, R * 0.1, x, y, R * 1.05);
+  g.addColorStop(0, hexLerp(col, '#ffffff', 0.55)); g.addColorStop(0.55, col); g.addColorStop(1, hexLerp(col, '#2a1f55', 0.45));
+  shape(c, g, () => c.arc(x, y, R, 0, TAU), 4);
+  c.save(); c.beginPath(); c.arc(x, y, R, 0, TAU); c.clip();
+  if (v === 0) for (const [a, b, r] of [[-0.35, 0.2, 0.22], [0.4, -0.3, 0.15], [0.2, 0.55, 0.12]]) { ell(c, x + a * R, y + b * R, r * R, r * R * 0.85, 'rgba(20,60,120,0.22)'); ell(c, x + a * R - r * R * 0.2, y + b * R - r * R * 0.2, r * R * 0.6, r * R * 0.45, 'rgba(255,255,255,0.15)'); }
+  else for (let q = -2; q <= 2; q++) { c.fillStyle = q % 2 ? 'rgba(255,255,255,0.16)' : 'rgba(30,20,80,0.12)'; c.fillRect(x - R, y + q * R * 0.32 - R * 0.08, R * 2, R * 0.16); }
+  c.restore();
+  if (v === 1) { c.save(); c.translate(x, y); c.rotate(0.35); c.strokeStyle = 'rgba(255,233,168,0.9)'; c.lineWidth = R * 0.14; c.beginPath(); c.ellipse(0, 0, R * 1.65, R * 0.4, 0, 0, Math.PI); c.stroke(); c.restore(); }
+}
 function drawRocketScene(m) {
   const { k, rs, padY, baseY } = rocketGeo(), u = Math.min(W, H);
   const spaceF = clamp(m.alt / (H * 2.2), 0, 1);
@@ -2929,15 +3000,17 @@ function drawRocketScene(m) {
     for (let i = 0; i < 3; i++) {
       const y = ((m.alt * 0.08 + i * H * 0.7) % (H * 2)) - H * 0.4;
       const x = W * [0.15, 0.85, 0.3][i];
-      ctx.globalAlpha = spaceF * 0.8;
-      blob(ctx, [[x, y, (20 + i * 12) * k]], ['#5bd6ff', '#b57bff', '#7cf07c'][i], 4);
+      ctx.globalAlpha = spaceF * 0.9;
+      drawSpaceBall(ctx, x, y, (22 + i * 14) * k, ['#5bd6ff', '#b57bff', '#7cf07c'][i], i);
       ctx.globalAlpha = 1;
     }
   }
   const camOff = Math.max(0, m.alt - (baseY - H * 0.55));
   if (spaceF < 1) {
     ctx.globalAlpha = 1 - spaceF;
-    ell(ctx, W * 0.85, H * 0.15 + camOff * 0.2, 44 * k, 44 * k, '#ffe46b');
+    { const sx = W * 0.85, sy = H * 0.15 + camOff * 0.2, sg = ctx.createRadialGradient(sx, sy, 30 * k, sx, sy, 110 * k);
+      sg.addColorStop(0, 'rgba(255,240,150,0.7)'); sg.addColorStop(1, 'rgba(255,240,150,0)'); ctx.fillStyle = sg; ctx.fillRect(sx - 110 * k, sy - 110 * k, 220 * k, 220 * k);
+      ell(ctx, sx, sy, 44 * k, 44 * k, '#ffe46b'); ell(ctx, sx - 10 * k, sy - 12 * k, 22 * k, 18 * k, '#fff3b0'); }
     for (const c of m.clouds) {
       const y = padY + camOff - c.h * H;
       if (y < -100 || y > H + 100) continue;
@@ -3041,7 +3114,7 @@ function updateFeed(m, dt) {
       t.state = 'eaten'; m.fed++; m.chomp = 1; m.bounce = 1;
       sfx.chomp(); say(spoken(m.fed), { pitch: 1.2 });
       burst(sparts, g.mouth.x, g.mouth.y, 14, ['#c98a4b', '#e0a45a', '#fff3dc', '#ff8cc6'], { min: 80, max: 260, g: 700, type: 'circle', size: 0.9 });
-      miniFloat(m, g.mx + g.R * 1.3, g.my - g.R * 0.6, String(m.fed), m.monCol, numWord(m.fed));
+      miniFloat(m, g.mx - g.R * (g.land ? 1.45 : 1.3), g.my - g.R * (g.land ? 0.5 : 0.1), String(m.fed), m.monCol, numWord(m.fed));
       if (m.fed >= m.need) {
         m.happyT = 0.01; m.count++;
         const my = seq, need = m.need, food = m.food[1];
@@ -3336,6 +3409,21 @@ function drawGames() {
 // Main loop
 // ============================================================
 let last = performance.now();
+// Circle-wipe that opens each new screen like a camera iris.
+function drawIris(p) {
+  const e = 1 - Math.pow(1 - p, 3), R = Math.hypot(W, H) * 0.55 * e, cx = W / 2, cy = H / 2;
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc(cx, cy, Math.max(0.1, R), 0, TAU, true);
+  ctx.fillStyle = '#4a3580'; ctx.fill('evenodd');
+  ctx.globalAlpha = 1 - p; ctx.lineWidth = 8; ctx.strokeStyle = '#ffd23f';
+  ctx.beginPath(); ctx.arc(cx, cy, Math.max(0.1, R), 0, TAU); ctx.stroke();
+  for (let i = 0; i < 10; i++) {
+    const a = i / 10 * TAU + p * 2;
+    ctx.fillStyle = RAINBOW[i % RAINBOW.length];
+    ctx.beginPath(); starPath(ctx, cx + Math.cos(a) * R, cy + Math.sin(a) * R, 14, a, 5, 0.5); ctx.fill();
+  }
+  ctx.restore();
+}
 function frame(now) {
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
   T += dt; stateT += dt;
@@ -3352,6 +3440,7 @@ function frame(now) {
     else if (state === 'finale') drawFinale();
     else if (state === 'mini') drawMini();
     else if (state === 'games') drawGames();
+    if (stateT < 0.5) drawIris(stateT / 0.5);
   } catch (e) { console.error(e); }
   requestAnimationFrame(frame);
 }
