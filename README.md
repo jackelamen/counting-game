@@ -27,7 +27,8 @@ Each island teaches the next ten numbers and adds one new way to play, so the ga
 
 ## Bonus games between islands
 
-After each island a bonus game pops up, and each one still practices counting:
+After each island a bonus game pops up, taking turns so a replayed island brings a different game.
+Each one still practices counting, and they get a little faster and busier on later islands:
 
 | Game | How to play | What it teaches |
 | --- | --- | --- |
@@ -54,8 +55,9 @@ so it can be played again any time.
 
 - The number to find **glows**, Dash's eyes look toward it, and an arrow at the screen edge points the way.
 - Touching the wrong number gives a gentle *boing* and the voice says which number it was and which to find.
-- If a kid gets stuck, a sparkly star trail appears. Near a tricky number the voice gives a tip
-  and the jump button pulses.
+- If a kid gets stuck, or bumps two wrong numbers in a row, a sparkly star trail appears.
+  Near a tricky number the voice gives a tip and the jump button pulses.
+- In the bonus games the voice gently explains what to do if nothing has happened for a while.
 - Dash steers around trees and rocks by himself, so little fingers never get stuck.
 - The **Number Chart** (orange grid button on the map) shows 1 to 100. Tap any number to hear it,
   or use "1, 2, 3..." and "10, 20, 30..." to count along.
@@ -76,6 +78,8 @@ so it can be played again any time.
 - Add it to the home screen for a full-screen app that also works offline:
   on iPad, tap Share and then **Add to Home Screen**; on Android, use the browser menu and **Install app**.
 - Turn the volume up and make sure the iPad is not muted so you can hear the voice.
+- The screen stays awake while the game is open (on browsers that support it), and phones that
+  can vibrate give a tiny buzz when a number is found.
 - To skip ahead, press and hold a locked island on the map for 3 seconds.
 
 ## Tech

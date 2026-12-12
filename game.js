@@ -208,9 +208,18 @@ setInterval(() => {
   }
 }, 50);
 document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) keepAwake();
   if (!AU.ctx) return;
   if (document.hidden) { AU.ctx.suspend(); if (Speech.ok) speechSynthesis.cancel(); } else AU.ctx.resume();
 });
+// Keep the tablet screen on while playing (screens dimming mid-level is no fun).
+let wakeLock = null;
+async function keepAwake() {
+  if (!('wakeLock' in navigator) || wakeLock || document.hidden || state === 'title') return;
+  try { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } catch (e) { wakeLock = null; }
+}
+// Gentle buzz on phones and tablets that support it.
+function buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
 
 // ============================================================
 // Speech: the friendly voice that teaches the numbers
@@ -1236,7 +1245,7 @@ function startLevel(wi) {
 }
 function goMap(walkFrom) {
   stopTalking(); setState('map'); setMusic(0);
-  mapAnim = walkFrom != null && walkFrom < 9 ? { from: walkFrom, to: walkFrom + 1, t: 0 } : null;
+  mapAnim = walkFrom != null && walkFrom < 9 && !save.done[walkFrom + 1] ? { from: walkFrom, to: walkFrom + 1, t: 0 } : null;
   const my = seq;
   if (mapAnim) setTimeout(() => { if (my === seq) say(`Next stop, ${WORLDS[mapAnim.to].name}!`); }, 300);
   else setTimeout(() => { if (my === seq) say('Tap an island to play!'); }, 300);
@@ -1248,7 +1257,7 @@ function setMood(m, t) { player.mood = m; player.moodT = t; }
 
 function collect(tk) {
   const L = level, n = tk.n;
-  tk.got = true; L.found++; L.idle = 0; L.hint = 0;
+  tk.got = true; L.found++; L.idle = 0; L.hint = 0; L.wrong = 0; buzz(18);
   sfx.collect(L.found);
   const col = tokenColor(n);
   const tx = tk.x + tk.ox, ty = tk.y + tk.oy - 52 - tk.z;
@@ -1276,7 +1285,8 @@ function bumpWrong(tk, d, dx, dy) {
   P.vx = nx * 480; P.vy = ny * 480; P.target = null; P.knock = 0.2;
   tk.vox -= nx * 260; tk.voy -= ny * 260;
   setMood('oops', 0.8);
-  sfx.boing();
+  sfx.boing(); buzz([12, 40, 12]);
+  L.wrong = (L.wrong || 0) + 1; if (L.wrong >= 2) { L.hint = 6; L.wrong = 0; }
   burst(parts, tk.x + tk.ox, tk.y - 52 - tk.z, 8, ['#fff'], { min: 60, max: 160, g: 0, type: 'circle' });
   if (L.sayCool <= 0) { say(`That's ${spoken(tk.n)}. Find ${spoken(L.next)}!`); L.sayCool = 3.2; L.idle = 0; }
 }
@@ -1348,7 +1358,9 @@ function popBalloon(i) {
 }
 function nextAfterCelebrate() {
   const wi = cele.wi;
-  if (wi >= 9) goFinale(); else goMini(MINIS[wi % MINIS.length], wi);
+  if (wi >= 9) { goFinale(); return; }
+  const n = save.miniN || 0; save.miniN = n + 1; store();
+  goMini(MINIS[n % MINIS.length], wi);
 }
 function goFinale() {
   stopTalking(); setState('finale'); setMusic(9);
@@ -1400,7 +1412,7 @@ function onBackgroundTap(x, y) {
 }
 function startGame() {
   initAudio(); goFullscreen();
-  sfx.unlock();
+  sfx.unlock(); keepAwake();
   setState('map'); mapAnim = null; setMusic(0);
   say(doneCount() ? "Hi! I'm Dash! Welcome back! Tap an island to play!" : "Hi! I'm Dash! Let's go on a counting adventure! Tap the island to start!");
 }
@@ -2436,7 +2448,7 @@ function goMini(kind, after) {
   save.games[kind] = true; store();
   const fl = friendsList();
   const base = after != null ? after * 10 : (fl.length ? pick(fl) * 10 : 0);
-  mini = { kind, after, base, t: 0, phase: 'intro', count: 0, winT: 0, shake: 0, floats: [], starPop: 0 };
+  mini = { kind, after, base, lvl: clamp(base / 10, 0, 9), t: 0, phase: 'intro', count: 0, winT: 0, shake: 0, floats: [], starPop: 0, idle: 0, nag: 0 };
   sparts.length = 0;
   MINI_INIT[kind](mini);
   const my = seq;
@@ -2446,6 +2458,9 @@ function goMini(kind, after) {
     if (my !== seq) return;
     await say(MINI_INFO[kind].tip, { interrupt: false });
   })();
+}
+function miniNudge(m, after, text) {
+  if (m.idle > after && m.nag <= 0 && !Speech.active) { say(text); m.nag = 7; m.idle = after * 0.4; }
 }
 function goGames() { stopTalking(); setState('games'); setMusic(0); say('Pick a bonus game!'); }
 function miniWin() {
@@ -2495,7 +2510,7 @@ function updateRun(m, dt) {
   const { k, gY, dx } = runGeo();
   const target = m.phase === 'win' ? 0 : m.phase === 'intro' ? 0.4 : 1;
   m.slow += (target - m.slow) * Math.min(1, dt * (m.phase === 'win' ? 1.6 : 1.3));
-  const sp = (380 + m.count * 14) * k * m.slow;
+  const sp = (380 + m.count * 14 + m.lvl * 16) * k * m.slow;
   m.scroll += sp * dt; m.walk += dt * 22 * m.slow;
   m.moodT -= dt; if (m.moodT <= 0) m.mood = 'happy';
   if (m.y > 0 || m.vy > 0) {
@@ -2515,7 +2530,7 @@ function updateRun(m, dt) {
       if (m.count >= 10) { if (m.finishX == null) m.finishX = x + 100 * k; }
       else if (!m.pending) { m.objs.push({ type: 'coin', x, h: pick([50, 50, 190, 260]) * k, n: m.next, ph: rand(0, TAU) }); m.pending = true; }
       else { const r = Math.random(); m.objs.push({ type: r < 0.48 ? 'rock' : r < 0.78 ? 'mush' : 'log', x, sq: 0, v: Math.random(), yOff: 0, rot: 0 }); }
-      m.spawnD = rand(300, 450) * k;
+      m.spawnD = rand(300 - m.lvl * 10, 450 - m.lvl * 14) * k;
     }
   }
   const cy = gY - m.y - 58 * k;
@@ -2523,7 +2538,7 @@ function updateRun(m, dt) {
     o.x -= sp * dt;
     if (o.type === 'coin') {
       if (!o.got && m.phase === 'play' && Math.hypot(o.x - dx, (gY - o.h) - cy) < 74 * k) {
-        o.got = true; m.count++; m.next++; m.pending = false;
+        o.got = true; m.count++; m.next++; m.pending = false; m.idle = 0; buzz(15);
         const n = m.base + o.n, col = tokenColor(n);
         sfx.collect(m.count); say(spoken(n), { pitch: 1.2 });
         burst(sparts, o.x, gY - o.h, 28, [col.main, col.light, '#fff', '#ffd23f'], { g: 300 });
@@ -2544,7 +2559,8 @@ function updateRun(m, dt) {
           burst(sparts, o.x, gY - 70 * k, 14, ['#ff5a5a', '#fff', '#ffd23f'], { min: 80, max: 240, g: 300 });
         }
       } else {
-        o.hit = true; o.vx = 520 * k; o.vy = -760 * k; m.slow = 0.3; m.shake = 9; m.mood = 'oops'; m.moodT = 1; sfx.boing();
+        o.hit = true; o.vx = 520 * k; o.vy = -760 * k; m.slow = 0.3; m.shake = 9; m.mood = 'oops'; m.moodT = 1; sfx.boing(); buzz(30);
+        m.trips = (m.trips || 0) + 1; if (m.trips === 2) { m.idle = 99; m.nag = 0; miniNudge(m, 1, 'Tap to jump over the rocks!'); }
         burst(sparts, o.x, gY - 40 * k, 10, ['#fff', '#ffd23f'], { type: 'star', min: 80, max: 220, g: 200 });
       }
     }
@@ -2702,21 +2718,22 @@ function updateCatch(m, dt) {
   if (m.phase === 'win') m.hop += dt;
   const bx = m.px + m.face * 26 * s, by = gY - 52 * s;
   const live = m.fruits.filter(f => f.state === 'hang' || f.state === 'fall').length;
+  if (m.phase === 'play') miniNudge(m, 9, 'Move Dash under the fruit! Catch it in the basket!');
   if (m.phase === 'play') {
     m.spawnT -= dt;
-    if (m.spawnT <= 0 && live < (m.count < 4 ? 1 : 2) && m.count + live < 10) {
+    if (m.spawnT <= 0 && live < (m.count < 4 ? 1 : m.lvl >= 5 && m.count >= 7 ? 3 : 2) && m.count + live < 10) {
       m.fruits.push({ x: rand(W * 0.12, W * 0.88), y: H * 0.15 + rand(0, 30 * k), vy: 0, state: 'hang', t: 0, kind: Math.random() < 0.1 ? 'gold' : pick(FRUITS), rot: 0, vr: rand(-2.5, 2.5) });
-      m.spawnT = rand(0.8, 1.4);
+      m.spawnT = rand(0.8, 1.4) - m.lvl * 0.03;
     }
   }
   for (const f of m.fruits) {
     f.t += dt;
     if (f.state === 'hang') { if (f.t > 0.9) { f.state = 'fall'; sfx.pop(); } }
     else if (f.state === 'fall') {
-      f.vy = Math.min(f.vy + 900 * k * dt, (290 + m.count * 22) * k);
+      f.vy = Math.min(f.vy + 900 * k * dt, (290 + m.count * 22 + m.lvl * 14) * k);
       f.y += f.vy * dt; f.rot += f.vr * dt;
       if (f.y > by - 34 * s && f.y < by + 8 * s && Math.abs(f.x - bx) < 58 * s) {
-        f.state = 'gone'; m.pile.push(f.kind); m.count++; m.bounce = 1;
+        f.state = 'gone'; m.pile.push(f.kind); m.count++; m.bounce = 1; m.idle = 0; buzz(15);
         sfx.collect(m.count); say(spoken(m.count), { pitch: 1.2 });
         burst(sparts, f.x, f.y, 20, [FRUIT_COL[f.kind], '#fff', '#ffd23f'], { g: 300, max: 320 });
         if (f.kind === 'gold') { sfx.sparkle(); burst(sparts, f.x, f.y, 20, ['#ffd23f', '#fff'], { type: 'star', g: 100 }); }
@@ -2818,7 +2835,7 @@ function rocketTap(m) {
   const { rs, padY } = rocketGeo();
   const n = m.cd;
   say(spoken(n), { pitch: 1.1 }); sfx.tick(10 - n); sfx.pop();
-  m.cdPop = 1; m.tapCool = 0.45; m.shake = 2 + (10 - n) * 0.7;
+  m.cdPop = 1; m.tapCool = 0.45; m.shake = 2 + (10 - n) * 0.7; m.idle = 0; buzz(10 + (10 - n) * 3);
   burst(sparts, m.rx, padY - 10 * rs, 6 + (10 - n) * 2, ['#ffffff', '#eceef8', '#d8dbea'], { min: 60, max: 240, g: -50, type: 'circle', size: 3, life: 1.3, drag: 2 });
   m.cd--;
   if (m.cd === 0) {
@@ -2831,6 +2848,7 @@ function updateRocket(m, dt) {
   m.tapCool -= dt; m.cdPop = Math.max(0, m.cdPop - dt * 3);
   if (m.sub === 'count') {
     m.rx = W / 2;
+    if (m.phase === 'play' && m.cd > 0) miniNudge(m, 6, `Tap to count down! ${spoken(m.cd)}!`);
     if (m.cd <= 3 && Math.random() < dt * 25) burst(sparts, m.rx + rand(-40, 40) * rs, padY - 8 * rs, 1, ['#fff', '#e6e8f2'], { min: 40, max: 120, g: -40, type: 'circle', size: 3, life: 1, drag: 2 });
   }
   const ry = Math.max(baseY - m.alt, H * 0.55);
@@ -2851,11 +2869,12 @@ function updateRocket(m, dt) {
     const prev = m.rx; m.rx += (target - m.rx) * Math.min(1, dt * 7);
     m.rot += (clamp((m.rx - prev) / Math.max(dt, 0.001) * 0.0009, -0.45, 0.45) - m.rot) * Math.min(1, dt * 8);
     if (Math.random() < dt * 30) burst(sparts, m.rx - Math.sin(m.rot) * 110 * rs * 0.8, m.flyY + 110 * rs * 0.8, 1, ['#ffd23f', '#ff9a3c', '#fff'], { min: 20, max: 80, g: 300, type: 'star', size: 0.8, life: 0.6 });
-    if (m.phase === 'play' && !m.pending && m.next <= 10) { m.stars.push({ x: rand(W * 0.15, W * 0.85), y: -60 * k, n: m.next, vy: (150 + m.count * 10) * k }); m.pending = true; }
+    if (m.phase === 'play' && !m.pending && m.next <= 10) { m.stars.push({ x: rand(W * 0.15, W * 0.85), y: -60 * k, n: m.next, vy: (150 + m.count * 10 + m.lvl * 8) * k }); m.pending = true; }
+    if (m.phase === 'play') miniNudge(m, 8, 'Steer the rocket to the star!');
     for (const st of m.stars) {
       st.y += st.vy * dt;
       if (!st.got && Math.hypot(st.x - m.rx, st.y - (m.flyY - 30 * rs)) < 95 * k) {
-        st.got = true; m.count++; m.next++; m.pending = false;
+        st.got = true; m.count++; m.next++; m.pending = false; m.idle = 0; buzz(15);
         const n = m.base + st.n;
         sfx.collect(m.count); say(spoken(n), { pitch: 1.2 });
         burst(sparts, st.x, st.y, 30, ['#ffd23f', '#fff', '#ffe56b', '#ff9a3c'], { type: 'star', g: 100, max: 360 });
@@ -3005,11 +3024,12 @@ function feedTap(m, i) {
   const flying = m.treats.filter(q => q.state === 'fly').length;
   if (m.fed + flying >= m.need) { t.wig = 1; sfx.boing(); if (m.sayCool <= 0) { say("That's enough! I'm full!"); m.sayCool = 2.5; } return; }
   const g = feedGeo(), p = g.pos(i);
-  t.state = 'fly'; t.t = 0; t.x0 = p.x; t.y0 = p.y; sfx.whoosh();
+  t.state = 'fly'; t.t = 0; t.x0 = p.x; t.y0 = p.y; sfx.whoosh(); m.idle = 0;
 }
 function updateFeed(m, dt) {
   const g = feedGeo();
   m.roundT += dt; m.sayCool -= dt;
+  if (m.phase === 'play' && m.happyT <= 0) miniNudge(m, 9, `Tap a ${m.food[0]} to feed the monster!`);
   m.chomp = Math.max(0, m.chomp - dt * 3); m.bounce = Math.max(0, m.bounce - dt * 2.5);
   let near = false;
   for (const t of m.treats) {
@@ -3160,6 +3180,7 @@ function updateMini(dt) {
   m.t += dt; m.shake = Math.max(0, m.shake - dt * 20);
   if (m.phase === 'intro' && m.t > 3.4) m.phase = 'play';
   if (m.phase === 'win') m.winT += dt;
+  if (m.phase === 'play') { m.idle += dt; m.nag -= dt; }
   for (let i = m.floats.length - 1; i >= 0; i--) { m.floats[i].age += dt; if (m.floats[i].age > m.floats[i].life) m.floats.splice(i, 1); }
   MINI_UPDATE[m.kind](m, dt);
 }
@@ -3350,5 +3371,5 @@ function renderIcon(size) {
   c.drawImage(sp, size * 0.72, size * 0.03, ts, ts);
   return cv.toDataURL('image/png');
 }
-window.__dash = { get state() { return state; }, get level() { return level; }, get cele() { return cele; }, startLevel, goCelebrate, goFinale, drawDash, goMini, goGames, get mini() { return mini; }, runTap, rocketTap, feedTap, setT: (v) => { T = v; }, goChart, goMap, goWardrobe, popBalloon, jump, player, save, store, renderIcon };
+window.__dash = { get state() { return state; }, get level() { return level; }, get cele() { return cele; }, startLevel, goCelebrate, goFinale, drawDash, goMini, goGames, get mini() { return mini; }, runTap, rocketTap, feedTap, setT: (v) => { T = v; }, goChart, goMap, goWardrobe, popBalloon, jump, player, save, store, renderIcon, bumpWrong, nextAfterCelebrate };
 })();

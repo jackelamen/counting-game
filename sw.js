@@ -1,5 +1,5 @@
 // Offline support: network first, cached copy when there is no connection.
-const CACHE = 'dash-quest-v4';
+const CACHE = 'dash-quest-v5';
 const CORE = ['./', 'index.html', 'game.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).catch(() => {}));
