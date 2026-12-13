@@ -69,8 +69,9 @@ so it can be played again any time.
 | --- | --- |
 | Touch / mouse | Touch or hold anywhere and Dash walks there |
 | Jump button | Big orange button in the bottom right corner |
-| Keyboard | Arrow keys or WASD to walk, Space to jump, R to hear the number again, Esc for the map |
-| Gamepad | Left stick or D-pad to walk, A to jump |
+| Pause button | Blue button in the top left corner. From the pause menu, keep playing or go back to the map |
+| Keyboard | Arrow keys or WASD to walk, Space to jump, R to hear the number again, Esc or P to pause and resume, M (while paused) for the map |
+| Gamepad | Left stick or D-pad to walk, A to jump, Start to pause |
 | Speaker in the top bubble | Hear the number to find again |
 
 ## Tablet tips for grown-ups
@@ -81,6 +82,10 @@ so it can be played again any time.
 - The screen stays awake while the game is open (on browsers that support it), and phones that
   can vibrate give a tiny buzz when a number is found.
 - To skip ahead, press and hold a locked island on the map for 3 seconds.
+- The game pauses by itself when the tablet goes to sleep or you switch apps.
+- To start over, tap the small circle-arrow button in the bottom right corner of the title screen
+  and answer the addition question. Wrong answers just bring up a new question, so a curious
+  little one can't wipe the progress by accident.
 
 ## Tech
 

@@ -199,7 +199,7 @@ function scheduleStep(st, t) {
 }
 setInterval(() => {
   const a = AU.ctx; if (!a || a.state !== 'running') return;
-  const target = Music.on ? (Speech.active > 0 ? 0.06 : 0.16) : 0;
+  const target = Music.on && !paused ? (Speech.active > 0 ? 0.06 : 0.16) : 0;
   AU.music.gain.setTargetAtTime(target, a.currentTime, 0.15);
   if (Music.nextT < a.currentTime) Music.nextT = a.currentTime + 0.05;
   while (Music.nextT < a.currentTime + 0.3) {
@@ -209,6 +209,7 @@ setInterval(() => {
 }, 50);
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) keepAwake();
+  else if (canPause()) setPaused(true);
   if (!AU.ctx) return;
   if (document.hidden) { AU.ctx.suspend(); if (Speech.ok) speechSynthesis.cancel(); } else AU.ctx.resume();
 });
@@ -234,6 +235,7 @@ function pickVoice() {
 }
 if (Speech.ok) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
 function say(text, o = {}) {
+  if (paused) return Promise.resolve();
   return new Promise(res => {
     if (!Speech.ok) { setTimeout(res, 300 + text.length * 60); return; }
     const u = new SpeechSynthesisUtterance(text);
@@ -1114,7 +1116,7 @@ let buttons = [];
 const pressAnim = {};
 const pointers = new Map();
 let movePointer = null;
-let gpPrevA = false;
+let gpPrevA = false, gpPrevStart = false;
 
 window.addEventListener('keydown', (e) => {
   const nav = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code);
@@ -1141,6 +1143,7 @@ canvas.addEventListener('pointerdown', (e) => {
   pointers.set(e.pointerId, p);
   const b = hitButton(e.clientX, e.clientY);
   if (b) { p.btn = b.id; pressAnim[b.id] = 1; if (!b.silent) sfx.click(); b.onTap(); return; }
+  if (paused || resetQ) return;
   if (movePointer == null) { movePointer = e.pointerId; onBackgroundTap(e.clientX, e.clientY); }
 });
 canvas.addEventListener('pointermove', (e) => { const p = pointers.get(e.pointerId); if (p) { p.x = e.clientX; p.y = e.clientY; } });
@@ -1160,6 +1163,9 @@ function pollGamepad() {
     const a = b(0);
     if (a && !gpPrevA) { initAudio(); onKey('Space'); }
     gpPrevA = a;
+    const st = b(9);
+    if (st && !gpPrevStart) onKey('Pause');
+    gpPrevStart = st;
     return { x, y };
   }
   return null;
@@ -1173,7 +1179,7 @@ function goFullscreen() {
 // ============================================================
 // Game state
 // ============================================================
-let state = 'title', stateT = 0, T = 0;
+let state = 'title', stateT = 0, T = 0, paused = false, pauseT = 0, resetQ = null;
 let level = null;
 const player = { x: 0, y: 0, vx: 0, vy: 0, z: 0, vz: 0, face: 1, faceS: 1, walk: 0, moving: false, target: null, sq: 0, sqV: 0,
   mood: 'idle', moodT: 0, trail: [], idleT: 0, look: { x: 0.3, y: 0 }, knock: 0, onIce: false, slideT: 0, slideSgn: 1 };
@@ -1184,7 +1190,7 @@ let chartHi = 0;
 const tileAnim = {};
 let cele = null, fin = null, mapAnim = null, wardFlash = -2;
 
-function setState(s) { state = s; stateT = 0; seq++; for (const k in keys) keys[k] = false; movePointer = null; amb.length = 0; }
+function setState(s) { state = s; stateT = 0; paused = false; resetQ = null; seq++; for (const k in keys) keys[k] = false; movePointer = null; amb.length = 0; }
 const margins = () => ({ l: 14 + SA.l, r: 14 + SA.r, t: 12 + SA.t, b: 14 + SA.b });
 
 // ---------- Level building ----------
@@ -1473,18 +1479,23 @@ async function countSequence(nums, rate = 1.0) {
 // ---------- Key + tap routing ----------
 function onKey(code) {
   const confirm = code === 'Enter' || code === 'Space' || code === 'NumpadEnter';
+  const pauseKey = code === 'Escape' || code === 'KeyP' || code === 'Pause';
+  if (resetQ) { if (code === 'Escape' && !resetQ.done) closeReset(); return; }
+  if (paused) { if (pauseKey || confirm) setPaused(false); else if (code === 'KeyM') { setPaused(false); goMap(); } return; }
+  if (canPause() && pauseKey) { setPaused(true); return; }
   if (state === 'title' && (confirm || code.startsWith('Arrow'))) startGame();
   else if (state === 'map') { if (confirm && !mapAnim) startLevel(currentIsland()); else if (code === 'KeyC') goChart(); }
-  else if (state === 'play') { if (code === 'Space') jump(); else if (code === 'Escape') goMap(); else if (code === 'KeyR') repeatHint(); }
+  else if (state === 'play') { if (code === 'Space') jump(); else if (code === 'KeyR') repeatHint(); }
   else if (state === 'celebrate') {
     if (confirm && cele.phase === 'reward' && cele.rewardT > 3) nextAfterCelebrate();
     else if (confirm && cele.phase === 'pop') popBalloon(cele.balloons.findIndex(b => b.n === cele.wi * 10 + cele.next + 1));
     else if (code === 'Escape') goMap();
   }
-  else if (state === 'mini') { if (code === 'Escape') goMap(); else if (confirm) miniTap(W / 2, H / 2, true); }
+  else if (state === 'mini') { if (confirm) miniTap(W / 2, H / 2, true); }
   else if (state === 'chart' || state === 'finale' || state === 'wardrobe' || state === 'games') { if (code === 'Escape' || (confirm && state === 'finale' && fin.done)) goMap(); }
 }
 function onBackgroundTap(x, y) {
+  if (paused || resetQ) return;
   if (state === 'title') startGame();
   else if (state === 'play') player.target = screenToWorld(x, y);
   else if (state === 'mini') miniTap(x, y);
@@ -1512,6 +1523,8 @@ function worldToScreen(x, y) { return { x: (x - cam.x) * zoom + W / 2, y: (y - c
 // ============================================================
 function update(dt) {
   for (const k in pressAnim) pressAnim[k] = Math.max(0, pressAnim[k] - dt * 5);
+  if (resetQ) { resetQ.t += dt; resetQ.shake = Math.max(0, resetQ.shake - dt * 3); if (resetQ.done && resetQ.t > 2.2) resetQ = null; }
+  if (paused) { gpNow = pollGamepad(); return; }
   for (const k in tileAnim) tileAnim[k] = Math.max(0, tileAnim[k] - dt * 2.5);
   computeZoom();
   const gp = pollGamepad(); gpNow = gp;
@@ -1807,6 +1820,9 @@ function icon(c, name, s) {
       c.beginPath(); rrPath(c, -s * 0.62, -s * 0.32, s * 1.24, s * 0.68, s * 0.3); c.fill();
       c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(-s * 0.4, -s * 0.06, s * 0.26, s * 0.08); c.fillRect(-s * 0.31, -s * 0.15, s * 0.08, s * 0.26);
       c.beginPath(); c.arc(s * 0.22, -s * 0.06, s * 0.07, 0, TAU); c.arc(s * 0.38, s * 0.08, s * 0.07, 0, TAU); c.fill(); break;
+    case 'pause': c.beginPath(); rrPath(c, -s * 0.42, -s * 0.48, s * 0.3, s * 0.96, s * 0.1); rrPath(c, s * 0.12, -s * 0.48, s * 0.3, s * 0.96, s * 0.1); c.fill(); break;
+    case 'close': c.lineWidth = s * 0.24; c.beginPath(); c.moveTo(-s * 0.38, -s * 0.38); c.lineTo(s * 0.38, s * 0.38); c.moveTo(s * 0.38, -s * 0.38); c.lineTo(-s * 0.38, s * 0.38); c.stroke(); break;
+    case 'check': c.lineWidth = s * 0.26; c.beginPath(); c.moveTo(-s * 0.45, 0); c.lineTo(-s * 0.1, s * 0.35); c.lineTo(s * 0.5, -s * 0.4); c.stroke(); break;
     case 'lock':
       c.lineWidth = s * 0.16; c.beginPath(); c.arc(0, -s * 0.15, s * 0.28, Math.PI, 0); c.lineTo(s * 0.28, 0); c.moveTo(-s * 0.28, 0); c.lineTo(-s * 0.28, -s * 0.15); c.stroke();
       c.beginPath(); rrPath(c, -s * 0.42, -s * 0.05, s * 0.84, s * 0.6, s * 0.1); c.fill(); break;
@@ -1967,6 +1983,8 @@ function drawTitle() {
   drawDash(ctx, W / 2 - 6 * s, groundY - hop, s, { mood: 'happy', wave: true, hat: save.hat, look: { x: 0.2, y: -0.8 }, sq: squ });
   drawParts(ctx, sparts);
   pillBtn('play', W / 2, btnY, bw, bh, '#3cc35a', 'PLAY', 'play', startGame, { pulse: true });
+  const rb = clamp(u * 0.042, 20, 28);
+  ctx.globalAlpha = 0.85; roundBtn('reset', W - m.r - rb - 4, H - m.b - rb - 4, rb, '#a493d6', 'redo', openReset); ctx.globalAlpha = 1;
 }
 
 function mapNodes() {
@@ -2279,7 +2297,7 @@ function drawTipIcon(c, kind, s) {
 function drawHUD() {
   const L = level, u = Math.min(W, H), m = margins();
   const br = clamp(u * 0.065, 28, 44);
-  roundBtn('home', m.l + br, m.t + br, br, '#3fa9ff', 'home', () => goMap());
+  roundBtn('pause', m.l + br, m.t + br, br, '#3fa9ff', 'pause', () => setPaused(true));
   roundBtn('music', W - m.r - br, m.t + br, br, '#9b6bff', Music.on ? 'music' : 'musicOff', () => { Music.on = !Music.on; });
   // "Find N" bubble
   const ph = br * 2.25;
@@ -3389,7 +3407,8 @@ function drawMini() {
   ctx.restore();
   // HUD
   const br = clamp(u * 0.065, 28, 44);
-  roundBtn('home', mg.l + br, mg.t + br, br, '#3fa9ff', 'home', () => goMap());
+  if (m.phase === 'win') roundBtn('home', mg.l + br, mg.t + br, br, '#3fa9ff', 'home', () => goMap());
+  else roundBtn('pause', mg.l + br, mg.t + br, br, '#3fa9ff', 'pause', () => setPaused(true));
   if ((m.kind === 'run' || m.kind === 'catch' || (m.kind === 'rocket' && m.sub !== 'count')) && !(m.phase === 'win' && m.winT > 1.2)) {
     const first = m.kind === 'catch' ? 1 : m.base + 1;
     const narrow = W < 720;
@@ -3497,6 +3516,99 @@ function drawGames() {
 // Main loop
 // ============================================================
 let last = performance.now();
+// ---------- Pause ----------
+function canPause() { return (state === 'play' && level && !level.complete) || (state === 'mini' && mini && mini.phase !== 'win'); }
+function setPaused(on) {
+  if (on === paused || (on && !canPause())) return;
+  if (on) { stopTalking(); movePointer = null; for (const k in keys) keys[k] = false; if (state === 'play') player.target = null; sfx.pop(); }
+  paused = on; pauseT = 0;
+  if (!on) { sfx.click(); }
+}
+// Draw with the overlay's own clock so its animations keep moving while the game is frozen.
+function withOverlayClock(fn) { const t0 = T; T = pauseT; try { fn(); } finally { T = t0; } }
+function overlayCard(cw, ch) {
+  const x = W / 2 - cw / 2, y = H / 2 - ch / 2, k = easeOutBack(Math.min(1, pauseT * 4));
+  ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(k, k); ctx.translate(-W / 2, -H / 2);
+  rrF(ctx, x, y + 8, cw, ch, 34, 'rgba(0,0,0,0.25)');
+  rrF(ctx, x, y, cw, ch, 34, OUT);
+  rrF(ctx, x + 5, y + 5, cw - 10, ch - 10, 30, '#fffdf5');
+  return { x, y };
+}
+function drawPause() {
+  buttons = [];
+  withOverlayClock(() => {
+    ctx.fillStyle = 'rgba(30,20,70,0.6)'; ctx.fillRect(0, 0, W, H);
+    const cw = Math.min(W * 0.86, 440), ch = Math.min(H * 0.86, 440);
+    const { y } = overlayCard(cw, ch);
+    outlinedText(ctx, 'Paused', W / 2, y + ch * 0.12, Math.min(ch * 0.13, cw * 0.16), '#9b6bff', OUT, 0.18);
+    const ds = ch * 0.22 / 110, fy = y + ch * 0.6;
+    ell(ctx, W / 2, fy, 34 * ds, 8 * ds, 'rgba(0,0,0,0.12)');
+    drawDash(ctx, W / 2, fy, ds, { mood: 'sleepy', hat: save.hat, helmet: state === 'play' && level.th.helmet });
+    for (let i = 0; i < 3; i++) {
+      const p = (T * 0.5 + i / 3) % 1;
+      ctx.globalAlpha = Math.sin(p * Math.PI);
+      outlinedText(ctx, 'z', W / 2 + 40 * ds + p * 30 * ds, fy - 110 * ds - p * 50 * ds, (12 + p * 10) * ds, '#fff', OUT, 0.22);
+    }
+    ctx.globalAlpha = 1;
+    const bh = Math.min(76, ch * 0.16);
+    pillBtn('resume', W / 2, y + ch * 0.745, Math.min(cw * 0.78, 320), bh, '#3cc35a', 'Keep playing', 'play', () => setPaused(false), { pulse: true });
+    pillBtn('pmap', W / 2, y + ch * 0.9, Math.min(cw * 0.5, 210), bh * 0.78, '#3fa9ff', 'Map', 'home', () => { setPaused(false); goMap(); });
+    ctx.restore();
+  });
+}
+// ---------- Reset progress (a quick sum keeps little fingers from doing it by accident) ----------
+function newResetProblem(shake) {
+  const a = 2 + Math.floor(Math.random() * 7), b = 2 + Math.floor(Math.random() * 7), ans = a + b;
+  const opts = new Set([ans]);
+  while (opts.size < 4) { const v = ans + pick([-3, -2, -1, 1, 2, 3]); if (v > 0) opts.add(v); }
+  return { a, b, ans, opts: [...opts].sort(() => Math.random() - 0.5), shake: shake ? 1 : 0, t: 0, done: false };
+}
+function openReset() { resetQ = newResetProblem(false); pauseT = 0; say('Grown-ups: solve the sum to reset all progress.'); }
+function closeReset() { resetQ = null; }
+function resetProgress() {
+  try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+  for (const k of Object.keys(save)) delete save[k];
+  Object.assign(save, { unlocked: 1, done: [], best: 0, hat: -1 });
+  store();
+}
+function answerReset(v) {
+  if (!resetQ || resetQ.done) return;
+  if (v === resetQ.ans) {
+    resetProgress(); resetQ.done = true; resetQ.t = 0; pauseT = 0;
+    sfx.sparkle(); burst(sparts, W / 2, H / 2, 40, RAINBOW, { type: 'confetti', min: 150, max: 420, g: 400 });
+    say('All reset! A brand new adventure is ready!');
+  } else { sfx.boing(); resetQ = Object.assign(newResetProblem(true), { t: resetQ.t }); say('Not quite. Try this one!'); }
+}
+function drawResetQ() {
+  buttons = [];
+  const q = resetQ;
+  withOverlayClock(() => {
+    ctx.fillStyle = 'rgba(30,20,70,0.6)'; ctx.fillRect(0, 0, W, H);
+    const cw = Math.min(W * 0.9, 480), ch = Math.min(H * 0.8, 400);
+    ctx.save(); ctx.translate(Math.sin(q.shake * 30) * q.shake * 14, 0);
+    const { x, y } = overlayCard(cw, ch);
+    if (q.done) {
+      ctx.save(); ctx.translate(W / 2, y + ch * 0.4); const k = easeOutBack(Math.min(1, q.t * 3)); ctx.scale(k, k);
+      ctx.beginPath(); ctx.arc(0, 0, ch * 0.17, 0, TAU); ctx.fillStyle = '#3cc35a'; ctx.fill(); icon(ctx, 'check', ch * 0.17); ctx.restore();
+      outlinedText(ctx, 'All reset!', W / 2, y + ch * 0.74, Math.min(ch * 0.12, cw * 0.12), '#3cc35a', OUT, 0.18);
+    } else {
+      outlinedText(ctx, 'For grown-ups', W / 2, y + ch * 0.1, Math.min(ch * 0.065, 24), '#9a8fb8', '', 0);
+      outlinedText(ctx, 'Reset all progress?', W / 2, y + ch * 0.22, fitText(ctx, 'Reset all progress?', cw * 0.8, ch * 0.095), '#ff4f6d', OUT, 0.16);
+      const qs = `${q.a} + ${q.b} = ?`;
+      outlinedText(ctx, qs, W / 2, y + ch * 0.42, fitText(ctx, qs, cw * 0.7, ch * 0.16), OUT, '', 0);
+      const r = Math.min(cw / 10.5, ch * 0.11), gap = (cw - 40) / 4;
+      q.opts.forEach((v, i) => {
+        const bx = x + 20 + gap * (i + 0.5), by = y + ch * 0.66;
+        roundBtn('ans' + i, bx, by, r, ['#ff9a3c', '#3fa9ff', '#9b6bff', '#3cc35a'][i], null, () => answerReset(v));
+        outlinedText(ctx, String(v), bx, by + 2, r * 0.9, '#fff', 'rgba(0,0,0,0.3)', 0.12);
+      });
+      pillBtn('rcancel', W / 2, y + ch * 0.87, Math.min(cw * 0.5, 200), Math.min(56, ch * 0.13), '#9a9ab5', 'Cancel', 'close', closeReset);
+    }
+    ctx.restore();
+    ctx.restore();
+  });
+  drawParts(ctx, sparts);
+}
 // Circle-wipe that opens each new screen like a camera iris.
 function drawIris(p) {
   const e = 1 - Math.pow(1 - p, 3), R = Math.hypot(W, H) * 0.55 * e, cx = W / 2, cy = H / 2;
@@ -3514,7 +3626,8 @@ function drawIris(p) {
 }
 function frame(now) {
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
-  T += dt; stateT += dt;
+  if (!paused) { T += dt; stateT += dt; }
+  pauseT += dt;
   try {
     update(dt);
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -3529,6 +3642,8 @@ function frame(now) {
     else if (state === 'mini') drawMini();
     else if (state === 'games') drawGames();
     if (stateT < 0.5) drawIris(stateT / 0.5);
+    if (paused) drawPause();
+    if (resetQ) drawResetQ();
   } catch (e) { console.error(e); }
   requestAnimationFrame(frame);
 }
@@ -3548,5 +3663,5 @@ function renderIcon(size) {
   c.drawImage(sp, size * 0.72, size * 0.03, ts, ts);
   return cv.toDataURL('image/png');
 }
-window.__dash = { get state() { return state; }, get level() { return level; }, get cele() { return cele; }, startLevel, goCelebrate, goFinale, drawDash, goMini, goGames, get mini() { return mini; }, runTap, rocketTap, feedTap, setT: (v) => { T = v; }, goChart, goMap, goWardrobe, popBalloon, jump, player, save, store, renderIcon, bumpWrong, nextAfterCelebrate, CR };
+window.__dash = { get state() { return state; }, get level() { return level; }, get cele() { return cele; }, startLevel, goCelebrate, goFinale, drawDash, goMini, goGames, get mini() { return mini; }, runTap, rocketTap, feedTap, setT: (v) => { T = v; }, goChart, goMap, goWardrobe, popBalloon, jump, player, save, store, renderIcon, bumpWrong, nextAfterCelebrate, CR, get paused() { return paused; }, get resetQ() { return resetQ; }, get T() { return T; } };
 })();
