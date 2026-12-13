@@ -84,9 +84,12 @@ so it can be played again any time.
 
 ## Tech
 
-Plain HTML5 canvas and JavaScript. No build step and no image or sound files in the game itself:
-all art is drawn in code, the music (a different feel for every world) and sound effects are
-synthesized with the Web Audio API, and the voice uses the browser's built-in speech (Web Speech API).
+Plain HTML5 canvas and JavaScript, no build step. Dash, his friends, the title scene and the
+ground of every world are painted illustrations in `art/` (made with AI image generation on kie.ai,
+then cut out and color-matched for the game). Everything else is drawn in code, and the code also
+has a hand-drawn version of every painted piece, used until the pictures load. The music (a different
+feel for every world) and sound effects are synthesized with the Web Audio API, and the voice uses the
+browser's built-in speech (Web Speech API).
 A small service worker and web app manifest make it installable and playable offline.
 
 Run locally by opening `index.html` in a browser.

@@ -705,6 +705,83 @@ const CR = {
 const FLYING = { butterfly: 1, parrot: 1, fish: 1 };
 
 // ============================================================
+// Painted art for Dash and friends. Each picture loads in the background;
+// until it arrives (or if it can't), the hand-drawn versions below are used.
+// ============================================================
+const ART = {};
+// Dash frames: [width, height, feetX, feetY, headX, headTopY, domeWidth] in image pixels
+const DASH_META = {"dash_idle":[436,561,230.9,555,224.5,49,216],"dash_walk1":[459,560,229.4,555,246.0,49,216],"dash_walk1b":[457,560,231.1,554,244.5,49,216],"dash_cheer":[422,569,215.4,563,213.0,46,221],"dash_walk2":[428,555,215.4,549,223.5,48,209],"dash_wow":[412,560,224.3,554,205.0,48,205],"dash_oops":[372,562,215.1,556,177.0,47,214],"dash_wave":[396,563,203.4,557,194.5,48,216],"dash_sleepy":[376,560,209.4,554,184.0,48,215]};
+const ART_FILES = ['title_land', 'title_port', ...Array.from({ length: 10 }, (_, i) => 'tex_' + i), ...Object.keys(DASH_META), ...["cr_butterfly", "cr_crab", "cr_parrot", "cr_penguin", "cr_jelly_g", "cr_lizard", "cr_fish_o", "cr_ember", "cr_alien", "cr_bunny", "cr_jelly_p", "cr_fish_b"]];
+for (const n of ART_FILES) { const im = new Image(); im.decoding = 'async'; im.onload = () => { ART[n] = im; }; im.src = 'art/' + n + '.webp'; }
+// Scale a painted backdrop to cover the screen, keeping the point at fraction fy of its height near screen y ty.
+function drawCover(c, im, fy, ty) {
+  const sc = Math.max(W / im.width, H / im.height), dw = im.width * sc, dh = im.height * sc;
+  const oy = clamp(ty - fy * dh, H - dh, 0);
+  c.drawImage(im, (W - dw) / 2, oy, dw, dh);
+}
+const dashArtReady = () => Object.keys(DASH_META).every(n => ART[n]);
+const DU = 107 / 507; // game units per Dash image pixel
+function dashFrame(o) {
+  const mood = o.mood || 'idle';
+  if (o.wave) return 'dash_wave';
+  if (mood === 'happy') return 'dash_cheer';
+  if (mood === 'wow') return 'dash_wow';
+  if (mood === 'oops') return 'dash_oops';
+  if (mood === 'sleepy') return 'dash_sleepy';
+  if (o.moving) return ['dash_walk1', 'dash_idle', 'dash_walk2', 'dash_walk1b'][((Math.floor((o.walk || 0) / (Math.PI / 2)) % 4) + 4) % 4];
+  return 'dash_idle';
+}
+function drawDashArt(c, x, y, s, o) {
+  const n = dashFrame(o), im = ART[n], [w, h, fx, fy, hx0, hy0, dw] = DASH_META[n], t = T;
+  const f = o.face == null ? 1 : o.face, sq = o.sq || 0, mv = o.moving ? 1 : 0, walk = o.walk || 0, mood = o.mood || 'idle';
+  const bob = mv ? -Math.abs(Math.sin(walk)) * 5 : 0, breathe = mv ? 0 : Math.sin(t * 2.6) * 0.018;
+  let rot = o.lean || 0;
+  if (mv) rot += Math.sin(walk) * 0.05;
+  if (o.wave) rot += Math.sin(t * 7) * 0.05;
+  if (mood === 'oops') rot -= 0.06 + Math.sin(t * 30) * 0.02;
+  if (mood === 'happy') rot += Math.sin(t * 10) * 0.04;
+  c.save(); c.translate(x, y); c.rotate(rot * f);
+  c.scale(s * f * (1 + sq * 0.2 - breathe * 0.6), s * (1 - sq * 0.2 + breathe));
+  c.translate(0, bob);
+  c.drawImage(im, -fx * DU, -fy * DU, w * DU, h * DU);
+  const hx = (hx0 - fx) * DU, hy = (hy0 - fy) * DU, hs = dw * DU / 40;
+  if (o.hat === 1) { if (mood !== 'sleepy' && mood !== 'happy' && mood !== 'oops') drawGlasses(c, hx + 9 * hs, hy + 25 * hs, hs * 1.15); }
+  else if (o.hat != null && o.hat >= 0) { c.save(); c.translate(hx, hy - 1 * hs); c.rotate(-0.1); c.scale(hs, hs); drawHat(c, o.hat, t, sq); c.restore(); }
+  if (o.helmet) {
+    const cx = hx + 5 * hs, cy = hy + 31 * hs, R = 52 * hs;
+    c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.fillStyle = 'rgba(200,240,255,0.16)'; c.fill();
+    c.lineWidth = 4; c.strokeStyle = 'rgba(255,255,255,0.85)'; c.stroke();
+    c.beginPath(); c.arc(cx, cy, R * 0.82, -2.6, -1.9); c.strokeStyle = 'rgba(255,255,255,0.9)'; c.lineWidth = 4; c.stroke();
+  }
+  c.restore();
+}
+// Friends: picture, height in game units, where its feet (or middle, for flyers) sit, and a little motion
+const CR_ART = {
+  butterfly: { img: () => 'cr_butterfly', h: 38, mid: -53, anim: (c, t) => { c.translate(0, Math.sin(t * 3) * 8); c.scale(0.55 + 0.45 * Math.abs(Math.cos(t * 12)), 1); } },
+  crab: { img: () => 'cr_crab', h: 40, foot: 1, anim: (c, t, cr) => { if (cr.moving) c.rotate(Math.sin(t * 16) * 0.08); } },
+  parrot: { img: () => 'cr_parrot', h: 44, mid: -60, anim: (c, t) => { c.translate(0, Math.sin(t * 3) * 6); c.rotate(Math.sin(t * 6) * 0.05); } },
+  penguin: { img: () => 'cr_penguin', h: 50, foot: 4, anim: (c, t, cr) => c.rotate(Math.sin(t * (cr.moving ? 14 : 3)) * (cr.moving ? 0.12 : 0.04)) },
+  jelly: { img: (cr) => (cr.v < 0.5 ? 'cr_jelly_p' : 'cr_jelly_g'), h: 46, foot: 1, anim: (c, t) => { const q = 1 + Math.sin(t * 8) * 0.07; c.scale(1 / q, q); } },
+  lizard: { img: () => 'cr_lizard', h: 36, foot: 4, anim: (c, t, cr) => { if (cr.moving) c.rotate(Math.sin(t * 14) * 0.05); } },
+  fish: { img: (cr) => (cr.v < 0.5 ? 'cr_fish_o' : 'cr_fish_b'), h: 38, mid: -50, anim: (c, t) => { c.translate(0, Math.sin(t * 2.5) * 10); c.rotate(Math.sin(t * 6) * 0.08); } },
+  ember: { img: () => 'cr_ember', h: 56, foot: 1, anim: (c, t) => { const q = 1 + Math.sin(t * 14) * 0.05; c.scale(1 / Math.sqrt(q), q); } },
+  alien: { img: () => 'cr_alien', h: 58, foot: 2, anim: (c, t) => { const q = 1 + Math.sin(t * 6) * 0.05; c.scale(1 / q, q); } },
+  bunny: { img: () => 'cr_bunny', h: 62, foot: 2, anim: (c, t, cr) => { const q = 1 + Math.sin(t * 3) * 0.03; c.scale(1 / q, q); if (cr.moving) c.rotate(Math.sin(t * 12) * 0.06); } },
+};
+for (const k in CR_ART) {
+  const drawn = CR[k], a = CR_ART[k];
+  CR[k] = (c, t, cr = {}) => {
+    const im = ART[a.img(cr)];
+    if (!im) return drawn(c, t, cr);
+    const hh = a.h * 1.2, sc = hh / im.height, w = im.width * sc;
+    c.save();
+    if (a.mid != null) { c.translate(0, a.mid); a.anim(c, t, cr); c.drawImage(im, -w / 2, -hh / 2, w, hh); }
+    else { c.translate(0, a.foot); a.anim(c, t, cr); c.drawImage(im, -w / 2, -hh, w, hh); }
+    c.restore();
+  };
+}
+
+// ============================================================
 // Dash the dinosaur explorer (our hero)
 // ============================================================
 function plate(c, x, y, rot, s, col = '#ffb92e') {
@@ -801,6 +878,7 @@ function spike(c, x, y, rot, s, col) {
 }
 // o: face (-1..1), walk, moving, mood, look {x,y}, sq, lean, hat, scarf (0..1), helmet, wave
 function drawDash(c, x, y, s, o = {}) {
+  if (!o.vector && dashArtReady()) return drawDashArt(c, x, y, s, o);
   const t = T, walk = o.walk || 0, mv = o.moving ? 1 : 0, f = o.face == null ? 1 : o.face, sq = o.sq || 0, mood = o.mood || 'idle';
   c.save(); c.translate(x, y); c.rotate(o.lean || 0);
   c.scale(s * f * (1 + sq * 0.2), s * (1 - sq * 0.2));
@@ -1189,19 +1267,20 @@ function buildLevel(wi) {
   return L;
 }
 function buildGround(L) {
-  const th = L.th, sc = 0.5;
+  const th = L.th, tex = ART['tex_' + L.wi], sc = tex ? 0.75 : 0.5;
   const cv = document.createElement('canvas');
   cv.width = Math.ceil(L.w * sc); cv.height = Math.ceil(L.h * sc);
   const g = cv.getContext('2d'); g.scale(sc, sc);
   g.fillStyle = th.g1; g.beginPath(); rrPath(g, 0, 0, L.w, L.h, 120); g.fill();
   g.save(); g.beginPath(); rrPath(g, 0, 0, L.w, L.h, 120); g.clip();
-  for (let i = 0; i < 90; i++) {
+  if (tex) { const TS = 720; for (let x = 0; x < L.w; x += TS) for (let y = 0; y < L.h; y += TS) g.drawImage(tex, x, y, TS + 1, TS + 1); }
+  else for (let i = 0; i < 90; i++) {
     g.globalAlpha = 0.55; g.fillStyle = i % 2 ? th.g2 : th.g3;
     g.beginPath(); g.ellipse(rand(0, L.w), rand(0, L.h), rand(60, 220), rand(40, 120), rand(0, TAU), 0, TAU); g.fill();
   }
   g.globalAlpha = 1;
-  if (L.wi === 8) for (let i = 0; i < 400; i++) { g.fillStyle = Math.random() < 0.7 ? '#ffffff' : '#ffe680'; g.globalAlpha = rand(0.3, 1); g.beginPath(); g.arc(rand(0, L.w), rand(0, L.h), rand(1.5, 3.5), 0, TAU); g.fill(); }
-  if (L.wi === 6) { g.strokeStyle = 'rgba(255,255,255,0.12)'; g.lineWidth = 8; for (let i = 0; i < 60; i++) { const x = rand(0, L.w), y = rand(0, L.h); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 40, y - 14, x + 80, y); g.stroke(); } }
+  if (L.wi === 8 && !tex) for (let i = 0; i < 400; i++) { g.fillStyle = Math.random() < 0.7 ? '#ffffff' : '#ffe680'; g.globalAlpha = rand(0.3, 1); g.beginPath(); g.arc(rand(0, L.w), rand(0, L.h), rand(1.5, 3.5), 0, TAU); g.fill(); }
+  if (L.wi === 6 && !tex) { g.strokeStyle = 'rgba(255,255,255,0.12)'; g.lineWidth = 8; for (let i = 0; i < 60; i++) { const x = rand(0, L.w), y = rand(0, L.h); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 40, y - 14, x + 80, y); g.stroke(); } }
   g.globalAlpha = 1;
   for (const p of L.ice) {
     g.fillStyle = 'rgba(150,205,245,0.55)'; g.beginPath(); g.ellipse(p.x, p.y, p.rx + 10, p.ry + 8, 0, 0, TAU); g.fill();
@@ -1804,6 +1883,12 @@ const dashLook = () => ({ x: Math.sin(T * 0.7) * 0.6, y: Math.sin(T * 0.5) * 0.3
 // ============================================================
 function drawTitle() {
   const u = Math.min(W, H), m = margins();
+  const bgArt = ART[W > H ? 'title_land' : 'title_port'];
+  if (bgArt) {
+    const bh0 = Math.min(96, u * 0.15);
+    drawCover(ctx, bgArt, W > H ? 0.66 : 0.7, H - m.b - bh0 * 0.7 - bh0 * 1.05);
+    driftClouds(0.35);
+  } else {
   skyBg('#6fcbff', '#dff6ff');
   // sun
   const sx = W * 0.12 + m.l, sy = H * 0.12 + m.t;
@@ -1813,6 +1898,7 @@ function drawTitle() {
   ctx.restore();
   ell(ctx, sx, sy, u * 0.07, u * 0.07, '#ffe46b');
   driftClouds(0.85);
+  }
   // layout
   const portrait = H > W * 1.1;
   const ts = portrait ? Math.min(W / 6.2, 84) : Math.min(W / 11, u * 0.11, 92);
@@ -1822,6 +1908,7 @@ function drawTitle() {
   const btnY = H - m.b - bh * 0.7;
   const groundY = btnY - bh * 1.05;
   // hills
+  if (!bgArt) {
   ctx.fillStyle = '#86d65e'; ctx.beginPath(); ctx.moveTo(0, H);
   for (let x = 0; x <= W; x += 16) ctx.lineTo(x, groundY - u * 0.05 + Math.sin(x / W * 5 + 1) * u * 0.035);
   ctx.lineTo(W, H); ctx.fill();
@@ -1829,6 +1916,7 @@ function drawTitle() {
   for (let x = 0; x <= W; x += 16) { const k = (x - W / 2) / (W / 2); ctx.lineTo(x, groundY - u * 0.015 + k * k * u * 0.06); }
   ctx.lineTo(W, H); ctx.fill();
   for (let i = 0; i < 14; i++) { const x = ((i * 0.137 + 0.05) % 1) * W, k = (x - W / 2) / (W / 2), y = groundY + k * k * u * 0.06 + u * 0.02 + (i % 3) * u * 0.025; if (Math.abs(x - W / 2) > u * 0.12) { ctx.save(); ctx.translate(x, y); ctx.scale(u / 500, u / 500); F.flower(ctx, (i * 0.31) % 1); ctx.restore(); } }
+  }
   // title
   lines.forEach((line, li) => {
     const sz = fitText(ctx, line, W - m.l - m.r - 20, ts);
@@ -2323,7 +2411,7 @@ function drawCelebrate() {
     outlinedText(ctx, `You counted to ${wi * 10 + 10}!`, W / 2, m.t + tsz * 1.45, tsz * 0.48, '#fff', OUT, 0.22);
     const land = W > H;
     const dy = H * (land ? 0.68 : 0.6);
-    const ds = u / (land ? 330 : 260);
+    const ds = Math.min(u / (land ? 330 : 260), (dy - m.t - tsz * 1.85) / 180);
     const hop = Math.abs(Math.sin(T * 5)) * u * 0.035;
     ell(ctx, W / 2, dy, u * 0.13, u * 0.025, 'rgba(0,0,0,0.15)');
     const showHat = !cele.firstTime || t > 1.4;
@@ -3460,5 +3548,5 @@ function renderIcon(size) {
   c.drawImage(sp, size * 0.72, size * 0.03, ts, ts);
   return cv.toDataURL('image/png');
 }
-window.__dash = { get state() { return state; }, get level() { return level; }, get cele() { return cele; }, startLevel, goCelebrate, goFinale, drawDash, goMini, goGames, get mini() { return mini; }, runTap, rocketTap, feedTap, setT: (v) => { T = v; }, goChart, goMap, goWardrobe, popBalloon, jump, player, save, store, renderIcon, bumpWrong, nextAfterCelebrate };
+window.__dash = { get state() { return state; }, get level() { return level; }, get cele() { return cele; }, startLevel, goCelebrate, goFinale, drawDash, goMini, goGames, get mini() { return mini; }, runTap, rocketTap, feedTap, setT: (v) => { T = v; }, goChart, goMap, goWardrobe, popBalloon, jump, player, save, store, renderIcon, bumpWrong, nextAfterCelebrate, CR };
 })();
