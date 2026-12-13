@@ -69,8 +69,9 @@ so it can be played again any time.
 | --- | --- |
 | Touch / mouse | Touch or hold anywhere and Dash walks there |
 | Jump button | Big orange button in the bottom right corner |
-| Pause button | Blue button in the top left corner. From the pause menu, keep playing or go back to the map |
-| Keyboard | Arrow keys or WASD to walk, Space to jump, R to hear the number again, Esc or P to pause and resume, M (while paused) for the map |
+| Pause button | Blue button in the top left corner. From the pause menu, keep playing, go back to the map, or exit |
+| Exit button | Red door button in the bottom left corner of the title screen (also in the pause menu) |
+| Keyboard | Arrow keys or WASD to walk, Space to jump, R to hear the number again, Esc or P to pause and resume, M (while paused) for the map, Esc on the title screen to exit |
 | Gamepad | Left stick or D-pad to walk, A to jump, Start to pause |
 | Speaker in the top bubble | Hear the number to find again |
 
@@ -83,6 +84,9 @@ so it can be played again any time.
   can vibrate give a tiny buzz when a number is found.
 - To skip ahead, press and hold a locked island on the map for 3 seconds.
 - The game pauses by itself when the tablet goes to sleep or you switch apps.
+- **Exit** says goodbye, turns the sound off, leaves full screen and lets the tablet go to sleep.
+  Browsers don't let a web page close itself everywhere (an iPad home-screen app can't be closed
+  from inside), so after the goodbye screen you can swipe the app away or close the tab.
 - To start over, tap the small circle-arrow button in the bottom right corner of the title screen
   and answer the addition question. Wrong answers just bring up a new question, so a curious
   little one can't wipe the progress by accident.

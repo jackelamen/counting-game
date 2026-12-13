@@ -199,7 +199,7 @@ function scheduleStep(st, t) {
 }
 setInterval(() => {
   const a = AU.ctx; if (!a || a.state !== 'running') return;
-  const target = Music.on && !paused ? (Speech.active > 0 ? 0.06 : 0.16) : 0;
+  const target = Music.on && !paused && state !== 'bye' ? (Speech.active > 0 ? 0.06 : 0.16) : 0;
   AU.music.gain.setTargetAtTime(target, a.currentTime, 0.15);
   if (Music.nextT < a.currentTime) Music.nextT = a.currentTime + 0.05;
   while (Music.nextT < a.currentTime + 0.3) {
@@ -216,7 +216,7 @@ document.addEventListener('visibilitychange', () => {
 // Keep the tablet screen on while playing (screens dimming mid-level is no fun).
 let wakeLock = null;
 async function keepAwake() {
-  if (!('wakeLock' in navigator) || wakeLock || document.hidden || state === 'title') return;
+  if (!('wakeLock' in navigator) || wakeLock || document.hidden || state === 'title' || state === 'bye') return;
   try { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } catch (e) { wakeLock = null; }
 }
 // Gentle buzz on phones and tablets that support it.
@@ -1483,7 +1483,9 @@ function onKey(code) {
   if (resetQ) { if (code === 'Escape' && !resetQ.done) closeReset(); return; }
   if (paused) { if (pauseKey || confirm) setPaused(false); else if (code === 'KeyM') { setPaused(false); goMap(); } return; }
   if (canPause() && pauseKey) { setPaused(true); return; }
-  if (state === 'title' && (confirm || code.startsWith('Arrow'))) startGame();
+  if (state === 'title' && code === 'Escape') exitGame();
+  else if (state === 'title' && (confirm || code.startsWith('Arrow'))) startGame();
+  else if (state === 'bye') { if (confirm || code === 'Escape') setState('title'); }
   else if (state === 'map') { if (confirm && !mapAnim) startLevel(currentIsland()); else if (code === 'KeyC') goChart(); }
   else if (state === 'play') { if (code === 'Space') jump(); else if (code === 'KeyR') repeatHint(); }
   else if (state === 'celebrate') {
@@ -1823,6 +1825,11 @@ function icon(c, name, s) {
     case 'pause': c.beginPath(); rrPath(c, -s * 0.42, -s * 0.48, s * 0.3, s * 0.96, s * 0.1); rrPath(c, s * 0.12, -s * 0.48, s * 0.3, s * 0.96, s * 0.1); c.fill(); break;
     case 'close': c.lineWidth = s * 0.24; c.beginPath(); c.moveTo(-s * 0.38, -s * 0.38); c.lineTo(s * 0.38, s * 0.38); c.moveTo(s * 0.38, -s * 0.38); c.lineTo(-s * 0.38, s * 0.38); c.stroke(); break;
     case 'check': c.lineWidth = s * 0.26; c.beginPath(); c.moveTo(-s * 0.45, 0); c.lineTo(-s * 0.1, s * 0.35); c.lineTo(s * 0.5, -s * 0.4); c.stroke(); break;
+    case 'exit':
+      c.lineWidth = s * 0.15; c.beginPath(); rrPath(c, -s * 0.55, -s * 0.6, s * 0.62, s * 1.2, s * 0.1); c.stroke();
+      c.beginPath(); c.arc(-s * 0.06, s * 0.04, s * 0.08, 0, TAU); c.fill();
+      c.lineWidth = s * 0.17; c.beginPath(); c.moveTo(-s * 0.12, 0); c.lineTo(s * 0.55, 0); c.stroke();
+      c.beginPath(); c.moveTo(s * 0.62, 0); c.lineTo(s * 0.32, -s * 0.28); c.lineTo(s * 0.32, s * 0.28); c.closePath(); c.fill(); break;
     case 'lock':
       c.lineWidth = s * 0.16; c.beginPath(); c.arc(0, -s * 0.15, s * 0.28, Math.PI, 0); c.lineTo(s * 0.28, 0); c.moveTo(-s * 0.28, 0); c.lineTo(-s * 0.28, -s * 0.15); c.stroke();
       c.beginPath(); rrPath(c, -s * 0.42, -s * 0.05, s * 0.84, s * 0.6, s * 0.1); c.fill(); break;
@@ -1983,6 +1990,8 @@ function drawTitle() {
   drawDash(ctx, W / 2 - 6 * s, groundY - hop, s, { mood: 'happy', wave: true, hat: save.hat, look: { x: 0.2, y: -0.8 }, sq: squ });
   drawParts(ctx, sparts);
   pillBtn('play', W / 2, btnY, bw, bh, '#3cc35a', 'PLAY', 'play', startGame, { pulse: true });
+  const eb = clamp(u * 0.055, 24, 36);
+  roundBtn('exit', m.l + eb + 4, H - m.b - eb - 4, eb, '#ff6b6b', 'exit', exitGame);
   const rb = clamp(u * 0.042, 20, 28);
   ctx.globalAlpha = 0.85; roundBtn('reset', W - m.r - rb - 4, H - m.b - rb - 4, rb, '#a493d6', 'redo', openReset); ctx.globalAlpha = 1;
 }
@@ -3516,6 +3525,52 @@ function drawGames() {
 // Main loop
 // ============================================================
 let last = performance.now();
+// ---------- Exit ----------
+// A web page can't always close itself, so exiting shows a goodbye screen, goes quiet,
+// leaves full screen and lets the tablet sleep; where the browser allows it, the app closes too.
+function exitGame() {
+  stopTalking(); setState('bye');
+  try { const ex = document.exitFullscreen || document.webkitExitFullscreen; if ((document.fullscreenElement || document.webkitFullscreenElement) && ex) { const r = ex.call(document); if (r && r.catch) r.catch(() => {}); } } catch (e) {}
+  try { if (wakeLock) { wakeLock.release(); wakeLock = null; } } catch (e) {}
+  sfx.unlock();
+  const my = seq;
+  setTimeout(() => { if (my === seq) say('Bye bye! See you next time!'); }, 300);
+  setTimeout(() => { if (my === seq) try { window.close(); } catch (e) {} }, 3500);
+}
+function drawBye() {
+  const u = Math.min(W, H), m = margins();
+  const bg = ART[W > H ? 'title_land' : 'title_port'];
+  if (bg) drawCover(ctx, bg, W > H ? 0.66 : 0.7, H * 0.72); else skyBg('#6fcbff', '#dff6ff');
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, 'rgba(70,40,140,0.55)'); g.addColorStop(0.6, 'rgba(255,130,110,0.25)'); g.addColorStop(1, 'rgba(255,170,90,0.2)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 24; i++) { const x = ((i * 0.618) % 1) * W, y = ((i * 0.37) % 0.45) * H; ctx.globalAlpha = 0.4 + 0.4 * Math.sin(T * 2 + i); ctx.fillStyle = '#fff'; ctx.beginPath(); starPath(ctx, x, y, 4 + (i % 3) * 2, 0, 4, 0.4); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  const ts = Math.min(W / 6, u * 0.16, 110);
+  const word = 'Bye bye!';
+  ctx.font = font(ts); let x = W / 2 - ctx.measureText(word).width / 2;
+  for (let i = 0; i < word.length; i++) { const cw = ctx.measureText(word[i]).width; outlinedText(ctx, word[i], x + cw / 2, m.t + ts * 0.8 + Math.sin(T * 3 + i * 0.6) * ts * 0.06, ts, RAINBOW[i % RAINBOW.length], OUT, 0.2); x += cw; }
+  const ss = Math.max(18, ts * 0.32), sub = 'See you soon!';
+  ctx.font = font(ss); const sw = ctx.measureText(sub).width + ss * 1.6, sy = m.t + ts * 1.65;
+  rrF(ctx, W / 2 - sw / 2, sy - ss * 0.8 + 4, sw, ss * 1.6, ss * 0.8, 'rgba(0,0,0,0.15)');
+  rrF(ctx, W / 2 - sw / 2, sy - ss * 0.8, sw, ss * 1.6, ss * 0.8, '#fff');
+  outlinedText(ctx, sub, W / 2, sy + 1, ss, OUT, '', 0);
+  const bh = Math.min(90, u * 0.14), btnY = H - m.b - bh * 1.2, gy = btnY - bh * 1.0;
+  const s = clamp((gy - sy - ss * 1.6) / 150, 0.5, u / 260);
+  ell(ctx, W / 2, gy, 40 * s, 9 * s, 'rgba(0,0,0,0.18)');
+  drawDash(ctx, W / 2, gy, s, { wave: true, hat: save.hat });
+  const fr = friendsList(), fs = s * 0.75;
+  fr.forEach((fi, k) => {
+    const side = k % 2 ? 1 : -1, n = Math.floor(k / 2);
+    const fx = W / 2 + side * (70 * s + 40 * fs + n * 50 * fs);
+    if (Math.abs(fx - W / 2) > W * 0.47) return;
+    const hop = Math.abs(Math.sin(T * 4 + k)) * 8 * fs;
+    ell(ctx, fx, gy + 4 * s, 16 * fs, 5 * fs, 'rgba(0,0,0,0.15)');
+    ctx.save(); ctx.translate(fx, gy + 4 * s - hop); ctx.scale(-side * fs, fs); CR[WORLDS[fi].critter](ctx, T + k, { v: 0.3, happy: 1, moving: false }); ctx.restore();
+  });
+  pillBtn('byeagain', W / 2, btnY, Math.min(W * 0.62, 340), bh, '#3cc35a', 'Play again', 'play', () => { setState('title'); }, { pulse: true });
+  const hint = 'Grown-ups: you can close the app now.';
+  outlinedText(ctx, hint, W / 2, H - m.b - bh * 0.35, fitText(ctx, hint, W * 0.9, Math.max(14, u * 0.026)), '#fff', 'rgba(0,0,0,0.35)', 0.18);
+}
 // ---------- Pause ----------
 function canPause() { return (state === 'play' && level && !level.complete) || (state === 'mini' && mini && mini.phase !== 'win'); }
 function setPaused(on) {
@@ -3552,7 +3607,9 @@ function drawPause() {
     ctx.globalAlpha = 1;
     const bh = Math.min(76, ch * 0.16);
     pillBtn('resume', W / 2, y + ch * 0.745, Math.min(cw * 0.78, 320), bh, '#3cc35a', 'Keep playing', 'play', () => setPaused(false), { pulse: true });
-    pillBtn('pmap', W / 2, y + ch * 0.9, Math.min(cw * 0.5, 210), bh * 0.78, '#3fa9ff', 'Map', 'home', () => { setPaused(false); goMap(); });
+    const sw2 = Math.min(cw * 0.4, 170);
+    pillBtn('pmap', W / 2 - cw * 0.22, y + ch * 0.9, sw2, bh * 0.78, '#3fa9ff', 'Map', 'home', () => { setPaused(false); goMap(); });
+    pillBtn('pexit', W / 2 + cw * 0.22, y + ch * 0.9, sw2, bh * 0.78, '#ff6b6b', 'Exit', 'exit', () => { setPaused(false); exitGame(); });
     ctx.restore();
   });
 }
@@ -3641,6 +3698,7 @@ function frame(now) {
     else if (state === 'finale') drawFinale();
     else if (state === 'mini') drawMini();
     else if (state === 'games') drawGames();
+    else if (state === 'bye') drawBye();
     if (stateT < 0.5) drawIris(stateT / 0.5);
     if (paused) drawPause();
     if (resetQ) drawResetQ();
